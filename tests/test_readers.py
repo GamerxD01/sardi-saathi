@@ -88,3 +88,11 @@ def test_empty_release_day_is_fine_but_a_changed_page_is_not(loaded, monkeypatch
     monkeypatch.setattr(readers, "fetch", lambda url: "<html>maintenance</html>")
     with pytest.raises(ValueError):
         readers.grap_stage()
+
+
+def test_far_off_positions_are_dropped():
+    near = {"lat": 28.6448, "lng": 77.24, "district": "central", "positionFrom": "Amazon Location"}
+    assert readers.believable(near)
+    # Real case from the first live run: a north-east shelter that was placed in the south-east.
+    assert not readers.believable({**near, "lat": 28.54517, "lng": 77.31158, "district": "north-east"})
+    assert not readers.believable({**near, "district": None})

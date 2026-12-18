@@ -30,7 +30,8 @@ def world(loaded, monkeypatch):
         ssm.put_parameter(Name=f"/sardi/{k}", Value=v, Type="SecureString")
     latest = common.s3_json("derived/shelters_latest.json")
     for i, s in enumerate(latest["shelters"][:40]):  # positions for a few shelters, spread around Daryaganj
-        common.put("shelters", {"nsCode": s["code"], "date": "META", "lat": 28.6448 + i / 900, "lng": 77.241, "district": "central", "purpose": "General"})
+        common.put("shelters", {"nsCode": s["code"], "date": "META", "lat": 28.6448 + i / 900, "lng": 77.241, "district": "central", "purpose": "General",
+                                "positionFrom": "shelter board"})
     loaded.publish_latest()
     log = {"invoked": [], "once": [], "dialled": [], "spoken": []}
 

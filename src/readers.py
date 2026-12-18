@@ -1,5 +1,6 @@
 """The four data readers. Each stores what the source said, when it said it, and nothing else."""
 import json
+import math
 import os
 import re
 import statistics
@@ -9,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from bs4 import BeautifulSoup
 
 import aqi
-from common import (age_hours, alert, client, data_file, day, district_id, districts, event_log, fetch,
+from common import (age_hours, alert, client, data_file, day, district, district_id, districts, event_log, fetch,
                     fetch_json, get, iso, now, param, put, query, s3_json, s3_put)
 
 METEO = "https://api.open-meteo.com/v1/forecast"
@@ -252,6 +253,17 @@ def load_details(event, context):
     return {"done": done, "noPosition": misses}
 
 
+def believable(meta):
+    """A position must sit near the shelter's official district. Being sent to the wrong end of Delhi is worse than no answer."""
+    d = district(meta.get("district"))
+    if not meta.get("lat"):
+        return False
+    if not d:
+        return meta.get("positionFrom") == "shelter board"
+    off = 111 * math.hypot(meta["lat"] - d["lat"], (meta["lng"] - d["lng"]) * math.cos(math.radians(d["lat"])))
+    return off <= (16 if meta.get("positionFrom") == "shelter board" else 10)
+
+
 def publish_latest(rows=None):
     """One compact file the agent and the site both read."""
     old = s3_json("derived/shelters_latest.json") or {}
@@ -266,6 +278,8 @@ def publish_latest(rows=None):
     for s in shelters:
         meta = metas.get(s["code"], {})
         s.update({k: meta.get(k) for k in ("lat", "lng", "district", "purpose", "status")})
+        if not believable(meta):
+            s["lat"] = s["lng"] = None
     s3_put("derived/shelters_latest.json", json.dumps({"fetchedAt": fetched, "sourceUrl": SHELTERS, "summary": summary,
                                                        "shelters": shelters}, ensure_ascii=False))
     return summary
