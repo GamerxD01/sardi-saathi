@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
-# Asks for each value and stores it encrypted in SSM. Nothing is printed, saved to disk or put on a command line.
+# Asks for each value and stores it encrypted in SSM. Nothing is shown or put on a command line.
+# Usage: set_secrets.sh [name ...]   With no names it asks for all of them.
 source "$(dirname "$0")/_stack.sh"
+umask 077; TMP=$(mktemp); trap 'rm -f "$TMP"' EXIT
 put() { # name, value, type
-  NAME="/sardi/$1" VALUE="$2" TYPE="$3" python3 -c 'import json,os;print(json.dumps({"Name":os.environ["NAME"],"Value":os.environ["VALUE"],"Type":os.environ["TYPE"],"Overwrite":True}))' \
-    | aws ssm put-parameter --cli-input-json file:///dev/stdin >/dev/null && echo "saved /sardi/$1"
+  NAME="/sardi/$1" VALUE="$2" TYPE="$3" python3 -c 'import json,os;print(json.dumps({"Name":os.environ["NAME"],"Value":os.environ["VALUE"],"Type":os.environ["TYPE"],"Overwrite":True}))' >"$TMP"
+  aws ssm put-parameter --cli-input-json "file://$TMP" >/dev/null; : >"$TMP"
+  echo "   saved $1 (${#2} characters)"
 }
-ask() { local v; read -rsp "$2 (Enter to skip): " v; echo; [ -z "$v" ] || put "$1" "$v" SecureString; }
-ask twilio_sid      "Twilio account SID"
-ask twilio_token    "Twilio auth token"
-ask twilio_number   "Twilio phone number, with country code"
-ask openaq_key      "OpenAQ API key"
-ask waqi_token      "WAQI token"
-ask allowed_numbers "Numbers that agreed to be called, separated by commas"
-if ! aws ssm get-parameter --name /sardi/admin_token >/dev/null 2>&1; then put admin_token "$(openssl rand -hex 24)" SecureString; fi
-if ! aws ssm get-parameter --name /sardi/dry_run >/dev/null 2>&1; then put dry_run true String; fi
-echo "Done. Dry run is on until you turn it off."
+declare -A LABEL=(
+  [twilio_sid]="Twilio account SID" [twilio_token]="Twilio auth token" [twilio_number]="Twilio phone number, with country code"
+  [openaq_key]="OpenAQ API key" [waqi_token]="WAQI token" [allowed_numbers]="Phone numbers that agreed to be called, separated by commas")
+for name in "${@:-twilio_sid twilio_token twilio_number openaq_key waqi_token allowed_numbers}"; do
+  for n in $name; do
+    read -rsp "${LABEL[$n]} (paste, then Enter. Enter alone skips): " v; echo
+    v=$(tr -d '[:space:]' <<<"$v"); [ -z "$v" ] || put "$n" "$v" SecureString
+  done
+done
+aws ssm get-parameter --name /sardi/admin_token >/dev/null 2>&1 || put admin_token "$(openssl rand -hex 24)" SecureString
+aws ssm get-parameter --name /sardi/dry_run >/dev/null 2>&1 || put dry_run true String
+echo "Stored: $(aws ssm get-parameters-by-path --path /sardi --query 'Parameters[].Name' --output text)"
