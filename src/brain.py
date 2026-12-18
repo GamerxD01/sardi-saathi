@@ -1,4 +1,4 @@
-"""Strands agent on Amazon Nova 2 Lite. It writes the Hindi script; guard.py decides whether it may be spoken."""
+"""Strands agent. Amazon Nova 2 Lite writes the Hindi script; Gemini stands in if Nova can't. guard.py decides whether it may be spoken."""
 import json
 import os
 import re
@@ -6,7 +6,7 @@ import re
 import facts
 import guard
 import scripts_hi
-from common import event_log, get, iso
+from common import event_log, get, iso, param
 
 AGENT_CALLS = ("dadi", "bed", "helper", "grap")
 
@@ -36,8 +36,8 @@ TASKS = {
 
 
 def person_view(person):
-    """What the agent may know about someone. Name and phone are never passed to the model."""
-    return {k: person.get(k) for k in ("role", "district", "lat", "lng", "group", "vehicle", "childClass") if person.get(k) is not None}
+    """What the agent may know about someone. Name, phone and map position are never passed to the model."""
+    return {k: person.get(k) for k in ("role", "district", "group", "vehicle", "childClass") if person.get(k) is not None}
 
 
 def base_facts(call_type, person):
@@ -57,10 +57,27 @@ def base_facts(call_type, person):
     return f
 
 
-def ask_agent(call_type, person, trace):
+def nova():
     from botocore.config import Config
-    from strands import Agent, tool
     from strands.models import BedrockModel
+    return BedrockModel(model_id=os.environ["MODEL_ID"], region_name=os.environ.get("AWS_REGION", "ap-south-1"), streaming=False,
+                        max_tokens=700, temperature=0.2,
+                        boto_client_config=Config(connect_timeout=3, read_timeout=8, retries={"max_attempts": 1}))
+
+
+def gemini():
+    from strands.models.gemini import GeminiModel
+    return GeminiModel(client_args={"api_key": param("gemini_key"), "http_options": {"timeout": 12_000}},
+                       model_id=os.environ["BACKUP_MODEL_ID"], params={"temperature": 0.2, "max_output_tokens": 2000})
+
+
+def writers():
+    """Tried in order. The backup exists only when its key has been stored."""
+    return [("Amazon Nova 2 Lite", nova)] + ([("Gemini Flash-Lite", gemini)] if param("gemini_key") else [])
+
+
+def ask_agent(call_type, person, trace, model):
+    from strands import Agent, ModelRetryStrategy, tool
 
     results = []
 
@@ -89,10 +106,13 @@ def ask_agent(call_type, person, trace):
         return record("get_grap_forecast", {}, {**g, **facts.rules_for(g.get("stage"), person.get("vehicle"), person.get("childClass"))})
 
     @tool
-    def find_shelters(lat: float, lng: float, k: int = 3) -> dict:
+    def find_shelters(k: int = 3) -> dict:
         """Nearest shelters with free beds that suit this person, nearest first."""
-        # The position always comes from the stored record, so a mistyped coordinate cannot misdirect anyone.
-        return record("find_shelters", {"k": k}, facts.find_shelters(person["lat"], person["lng"], min(max(k, 1), 4), person.get("group", "any")))
+        # The position comes from the stored record: the model never sees it and cannot get it wrong.
+        found = facts.find_shelters(person["lat"], person["lng"], min(max(k, 1), 4), person.get("group", "any"))
+        if found["available"]:
+            found["shelters"] = [{f: v for f, v in s.items() if f not in ("lat", "lng")} for s in found["shelters"]]
+        return record("find_shelters", {"k": k}, found)
 
     @tool
     def get_coldest_areas() -> dict:
@@ -100,10 +120,8 @@ def ask_agent(call_type, person, trace):
         found = facts.coldest_areas()
         return record("get_coldest_areas", {}, {k: found[k] for k in ("available", "areas", "source", "at")})
 
-    model = BedrockModel(model_id=os.environ["MODEL_ID"], region_name=os.environ.get("AWS_REGION", "ap-south-1"), streaming=False,
-                         max_tokens=700, temperature=0.2,
-                         boto_client_config=Config(connect_timeout=3, read_timeout=8, retries={"max_attempts": 1}))
     agent = Agent(model=model, system_prompt=SYSTEM, callback_handler=None,
+                  retry_strategy=ModelRetryStrategy(max_attempts=2, initial_delay=2, max_delay=4),  # someone is waiting for the call
                   tools=[get_person, get_snapshot, get_grap_forecast, find_shelters, get_coldest_areas])
     text = str(agent(TASKS[call_type]))
     found = re.search(r"\{.*\}", text, re.S)
@@ -117,18 +135,22 @@ def write(call_type, person):
     trace, base = [], base_facts(call_type, person)
     out = {"options": base.get("shelters", {}).get("shelters", [])}
     if call_type in AGENT_CALLS:
-        try:
-            draft, results = ask_agent(call_type, person, trace)
-            problems = guard.check(call_type, draft.get("script_hi"), draft.get("facts_used"), results)
+        for name, model in writers():
+            try:
+                draft, results = ask_agent(call_type, person, trace, model())
+                problems = guard.check(call_type, draft.get("script_hi"), draft.get("facts_used"), results)
+            except Exception as err:
+                event_log("writer_failed", writer=name, error=f"{type(err).__name__}: {str(err)[:160]}")
+                trace.append({"step": f"writer: {name}", "at": iso(), "result": "unavailable", "problems": [f"{type(err).__name__}: {str(err)[:160]}"]})
+                continue
+            event_log("guardrail", result="failed" if problems else "passed", writer=name, call=call_type, problems=problems)
+            trace.append({"step": f"writer: {name}", "at": iso(), "result": "script written"})
             if not problems:
-                event_log("guardrail", result="passed", call=call_type)
                 trace.append({"step": "guardrail", "at": iso(), "result": "passed"})
                 return {**out, "script_hi": draft["script_hi"].strip(), "facts_used": draft["facts_used"], "guardrail": "passed",
-                        "trace": trace}
-        except Exception as err:
-            problems = [f"{type(err).__name__}: {str(err)[:160]}"]
-        event_log("guardrail", result="fallback", call=call_type, problems=problems)
-        trace.append({"step": "guardrail", "at": iso(), "result": "fallback", "problems": problems})
+                        "writer": name, "trace": trace}
+            trace.append({"step": "number check", "at": iso(), "result": "rejected", "problems": problems})
+        trace.append({"step": "guardrail", "at": iso(), "result": "fallback"})
         verdict = "fallback"
     else:
         trace.append({"step": "fixed script", "at": iso()})

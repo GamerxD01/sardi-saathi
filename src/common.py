@@ -14,6 +14,7 @@ from pathlib import Path
 
 import boto3
 from boto3.dynamodb.conditions import Key
+from botocore.config import Config
 
 IST = timezone(timedelta(hours=5, minutes=30))
 REGION = os.environ.get("AWS_REGION", "ap-south-1")
@@ -56,7 +57,9 @@ def event_log(step, **fields):
 # ---------- AWS clients ----------
 @lru_cache(maxsize=None)
 def client(name):
-    return boto3.client(name, region_name=REGION)
+    # The script writer can take over a minute. boto3 would give up at 60 seconds and start it again.
+    slow = Config(read_timeout=130, retries={"total_max_attempts": 1}) if name == "lambda" else None
+    return boto3.client(name, region_name=REGION, config=slow)
 
 
 @lru_cache(maxsize=None)

@@ -10,8 +10,8 @@ put() { # name, value, type
 }
 declare -A LABEL=(
   [twilio_sid]="Twilio account SID" [twilio_token]="Twilio auth token" [twilio_number]="Twilio phone number, with country code"
-  [openaq_key]="OpenAQ API key" [waqi_token]="WAQI token" [allowed_numbers]="Phone numbers that agreed to be called, separated by commas")
-for name in "${@:-twilio_sid twilio_token twilio_number openaq_key waqi_token allowed_numbers}"; do
+  [openaq_key]="OpenAQ API key" [waqi_token]="WAQI token" [gemini_key]="Gemini API key (backup writer)" [allowed_numbers]="Phone numbers that agreed to be called, separated by commas")
+for name in "${@:-twilio_sid twilio_token twilio_number openaq_key waqi_token gemini_key allowed_numbers}"; do
   for n in $name; do
     read -rsp "${LABEL[$n]} (paste, then Enter. Enter alone skips): " v; echo
     v=$(tr -d '[:space:]' <<<"$v"); [ -z "$v" ] || put "$n" "$v" SecureString

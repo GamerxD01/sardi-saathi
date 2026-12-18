@@ -1,1 +1,1 @@
-strands-agents==1.70.0
+strands-agents[gemini]==1.70.0

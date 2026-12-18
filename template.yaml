@@ -32,6 +32,7 @@ Globals:
         BUCKET: !Ref Bucket
         ALERT_TOPIC: !Ref Alerts
         MODEL_ID: global.amazon.nova-2-lite-v1:0
+        BACKUP_MODEL_ID: gemini-3.5-flash-lite
         COLD_MARK: !Ref ColdMark
         FOG_MARK_M: !Ref FogMarkM
         SCHEDULE_GROUP: !Ref OneOffs
@@ -387,8 +388,10 @@ Resources:
       Handler: brain.handler
       Layers: [!Ref StrandsLayer]
       MemorySize: 1024
-      Timeout: 90
+      Timeout: 120
       Policies:
+        - Statement:
+            - {Effect: Allow, Action: "ssm:GetParameter", Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/sardi/gemini_key"}
         - DynamoDBReadPolicy: {TableName: !Ref People}
         - DynamoDBReadPolicy: {TableName: !Ref Snapshots}
         - DynamoDBReadPolicy: {TableName: !Ref GrapLog}
