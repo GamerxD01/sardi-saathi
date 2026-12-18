@@ -26,7 +26,7 @@ TASKS = {
             "expected, the AQI (as एक्यूआई), the GRAP stage in force (as ग्रैप का स्टेज) and one gentle tip.",
     "bed": "Evening call to a person who needs a bed tonight. Tools: get_person, then find_shelters near them with k=3. Name the FIRST "
            "shelter exactly as the tool writes it (रैन बसेरा), its direction, distance_km and free_beds. Say the beds were free by "
-           "last night's count.",
+           "last night's count (पिछली रात की गिनती) or the latest count (सबसे ताज़ा गिनती), as count_is_from says.",
     "helper": "Evening call to a volunteer. Tools: get_person, get_coldest_areas, then find_shelters near them with k=2. Say the "
               "coldest areas with tonight_low_c and the shelters with space, named exactly as the tool writes them.",
     "grap": "Evening call to a family about tomorrow's GRAP stage in Delhi. Tools: get_person, then get_grap_forecast. Say the stage is "

@@ -96,3 +96,25 @@ def test_far_off_positions_are_dropped():
     # Real case from the first live run: a north-east shelter that was placed in the south-east.
     assert not readers.believable({**near, "lat": 28.54517, "lng": 77.31158, "district": "north-east"})
     assert not readers.believable({**near, "district": None})
+
+
+def after_midnight(reported):
+    """The recorded report as it looks after midnight: a new column that only a few shelters have filled."""
+    rows = readers.parse_report(fixture("shelter_report_2026-12-18.html"))
+    for i, r in enumerate(rows):
+        r["days"]["2026-12-18"] = {"day": None, "night": 11 if i < reported else None}
+    return rows
+
+
+@pytest.mark.parametrize("reported", [0, 5])
+def test_blank_new_column_does_not_hide_every_shelter(reported):
+    rows = after_midnight(reported)
+    s = readers.summarise(rows)
+    assert (s["date"], s["night"], s["free"]) == ("2026-12-17", 6856, 11181)
+    assert [n["date"] for n in readers.last_two_nights(rows[200], s["date"])] == ["2026-12-16", "2026-12-17"]
+    if reported:
+        assert readers.last_two_nights(rows[0], s["date"])[-1] == {"date": "2026-12-18", "night": 11}
+
+
+def test_new_column_takes_over_once_most_have_reported():
+    assert readers.summarise(after_midnight(250))["date"] == "2026-12-18"

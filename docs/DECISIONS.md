@@ -14,6 +14,7 @@ Everything here was checked against the live source on 18 December 2026.
 | GRAP forecast at 20:00 | The GRAP call also starts at 20:00 | Forecast at 19:45 |
 | Stage follows the AQI band | CAQM keeps a stage on well after the air leaves the band (III was lifted at AQI 204) | We forecast the stage likely to be *in force*. A stage is only forecast to lift, one step, when the corrected AQI is 100 points below it. The plain band is stored too |
 | CAMS used as it is | It reads well below Delhi's monitors | Scaled by the last 24 hours at the monitors (limited to 0.5 to 3 times); with no monitors, confidence drops a level |
+| The last column is last night | The board opens a blank column at midnight and fills it through the day | The headline uses the newest night that most shelters have reported; a shelter's own newer figure is used as soon as it arrives |
 | A geocoded name can be trusted | Some matches were up to 27 km off ("Old Yamuna Bridge 3") | Positions more than 10 km from the shelter's district centre (16 km for the board's own) are dropped |
 | WAQI as a fallback | It publishes the US index, not concentrations | Converted back to µg/m³ first |
 | 9 stops calls everywhere | In the morning count, 9 can mean nine people | 99 stops calls there |

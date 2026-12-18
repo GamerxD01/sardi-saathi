@@ -212,8 +212,21 @@ def parse_detail(html):
             "lat": lat if lng else None, "lng": lng if lat else None}
 
 
+def settled_night(rows):
+    """The newest night most shelters have reported. The board opens a blank column at midnight and it fills up through the next day."""
+    counts = {d: sum(r["days"][d]["night"] is not None for r in rows) for d in rows[0]["days"]}
+    return max(d for d, n in counts.items() if n and n >= 0.6 * max(counts.values()))
+
+
+def last_two_nights(row, settled):
+    """Ends at the settled night, or at the shelter's own newer figure when it has already sent one."""
+    dates = sorted(row["days"])
+    end = max([d for d in dates if d >= settled and row["days"][d]["night"] is not None], default=settled)
+    return [{"date": d, "night": row["days"][d]["night"]} for d in dates[: dates.index(end) + 1][-2:]]
+
+
 def summarise(rows):
-    latest = max(d for r in rows for d, v in r["days"].items() if v["night"] is not None)
+    latest = settled_night(rows)
     told = [r for r in rows if r["days"][latest]["night"] is not None]
     return {"date": latest, "reporting": len(told), "listed": len(rows), "capacity": sum(r["capacity"] or 0 for r in told),
             "night": sum(r["days"][latest]["night"] for r in told),
@@ -272,9 +285,9 @@ def publish_latest(rows=None):
         shelters, summary, fetched = old["shelters"], old["summary"], old["fetchedAt"]
     else:
         summary, fetched = summarise(rows), iso()
-        nights = sorted(rows[0]["days"])[-2:]
+        settled = summary["date"]
         shelters = [{"code": r["code"], "name": r["name"], "type": r["type"], "capacity": r["capacity"],
-                     "nights": [{"date": d, "night": r["days"][d]["night"]} for d in nights]} for r in rows]
+                     "nights": last_two_nights(r, settled)} for r in rows]
     for s in shelters:
         meta = metas.get(s["code"], {})
         s.update({k: meta.get(k) for k in ("lat", "lng", "district", "purpose", "status")})

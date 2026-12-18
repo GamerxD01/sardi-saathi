@@ -109,7 +109,8 @@ def find_shelters(lat, lng, k=3, group="any"):
             continue
         there = (s["lat"], s["lng"])
         options.append({"code": s["code"], "name": s["name"], "free_beds": free, "lat": s["lat"], "lng": s["lng"],
-                        "line": km(here, there), "direction": direction(here, there), "night_of": s["nights"][-1]["date"]})
+                        "line": km(here, there), "direction": direction(here, there),
+                        "count_is_from": "last night" if s["nights"][-1]["date"] == day(-1) else "the latest count"})
     options = sorted(options, key=lambda o: o["line"])[: k + 2]
     for o in options:
         walked = route_km(here, (o["lat"], o["lng"]))

@@ -60,8 +60,9 @@ def bed(f, index=0):
         return "नमस्ते, सर्दी साथी से बोल रही हूँ। माफ़ कीजिए, अभी पास के किसी रैन बसेरे की पक्की जानकारी नहीं है।"
     o = options[index]
     start = "नमस्ते, सर्दी साथी से बोल रही हूँ। आपके सबसे पास का" if index == 0 else "अगला"
+    count = "पिछली रात की गिनती में" if o.get("count_is_from") == "last night" else "सबसे ताज़ा गिनती में"
     return (f"{start} रैन बसेरा है {o['name']}। यह {o['direction']} की तरफ़ क़रीब {o['distance_km']} किलोमीटर दूर है। "
-            f"पिछली रात की गिनती में वहाँ {o['free_beds']} बिस्तर ख़ाली थे।")
+            f"{count} वहाँ {o['free_beds']} बिस्तर ख़ाली थे।")
 
 
 def helper(f):

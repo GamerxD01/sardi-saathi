@@ -57,8 +57,8 @@ export default function Home() {
             <div className="fig">
               <dt>{t('रैन बसेरों में ख़ाली बिस्तर', 'Empty shelter beds')}</dt>
               {d.beds ? <><dd>{num(d.beds.free)}</dd>
-                <p>{t(`${d.beds.reporting} रैन बसेरों ने पिछली रात की गिनती दी: ${num(d.beds.night)} लोग, ${num(d.beds.capacity)} की जगह।`,
-                  `${d.beds.reporting} shelters reported last night: ${num(d.beds.night)} people, room for ${num(d.beds.capacity)}.`)}</p>
+                <p>{t(`${d.beds.reporting} रैन बसेरों की सबसे ताज़ा गिनती: ${num(d.beds.night)} लोग, ${num(d.beds.capacity)} की जगह।`,
+                  `${d.beds.reporting} shelters in the latest full count: ${num(d.beds.night)} people, room for ${num(d.beds.capacity)}.`)}</p>
                 <small><a href={d.beds.sourceUrl}>{t('दिल्ली शेल्टर बोर्ड', 'Delhi shelter board')}</a>, {t('रात', 'night of')} {dayName(d.beds.date, lang)}</small></>
                 : <p>{t('अभी उपलब्ध नहीं', 'Not available yet')}</p>}
             </div>
