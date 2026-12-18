@@ -10,7 +10,8 @@ import Register from './Register.jsx'
 import Score from './Score.jsx'
 
 const MapPage = lazy(() => import('./Map.jsx')) // the map library is heavy, so only the map page pays for it
-const PAGES = { '': [Home, 'शुरुआत', 'Home'], register: [Register, 'नंबर जोड़ें', 'Register'], map: [MapPage, 'नक़्शा', 'Map'], scorecard: [Score, 'जाँच', 'Scorecard'], pipeline: [Pipeline, 'कॉल कैसे बनती है', 'Pipeline'] }
+const PAGES = { '': [Home, 'शुरुआत', 'Home'], register: [Register, 'नंबर जोड़ें', 'Register'], map: [MapPage, 'नक़्शा', 'Map'] }
+const BEHIND = { scorecard: [Score], pipeline: [Pipeline] } // for judges and developers: linked from the README, never from the site
 const route = () => location.hash.replace(/^#\/?/, '')
 const saved = () => { try { return localStorage.getItem('lang') } catch { return null } }
 
@@ -18,7 +19,7 @@ function App() {
   const [page, setPage] = useState(route), [lang, setLang] = useState(() => (saved() === 'en' ? 'en' : 'hi')), hi = lang === 'hi'
   useEffect(() => { const go = () => { setPage(route()); scrollTo(0, 0) }; addEventListener('hashchange', go); return () => removeEventListener('hashchange', go) }, [])
   useEffect(() => { document.documentElement.lang = lang; try { localStorage.setItem('lang', lang) } catch { /* private mode */ } }, [lang])
-  const [Page] = page.startsWith('family/') ? [Family] : PAGES[page] || PAGES['']
+  const [Page] = page.startsWith('family/') ? [Family] : PAGES[page] || BEHIND[page] || PAGES['']
   return (
     <Lang.Provider value={lang}>
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main').focus() }}>{hi ? 'सीधे सामग्री पर जाएँ' : 'Skip to content'}</a>

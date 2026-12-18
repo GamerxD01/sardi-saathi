@@ -3,9 +3,12 @@
 <p align="center">
 <a href="https://main.d3gengjvsht01z.amplifyapp.com"><b>Live site</b></a> &nbsp;·&nbsp;
 <a href="https://main.d3gengjvsht01z.amplifyapp.com/#/map"><b>Tonight's map</b></a> &nbsp;·&nbsp;
-<a href="https://main.d3gengjvsht01z.amplifyapp.com/#/scorecard"><b>Were we right?</b></a> &nbsp;·&nbsp;
-<a href="https://main.d3gengjvsht01z.amplifyapp.com/#/pipeline"><b>Watch a call being made</b></a> &nbsp;·&nbsp;
 <a href="WRITEUP.md"><b>Writeup</b></a>
+</p>
+
+<p align="center">For judges and developers, not in the site's menu:
+<a href="https://main.d3gengjvsht01z.amplifyapp.com/#/pipeline">how each call was made</a> &nbsp;·&nbsp;
+<a href="https://main.d3gengjvsht01z.amplifyapp.com/#/scorecard">how our forecasts scored</a>
 </p>
 
 <p align="center">
