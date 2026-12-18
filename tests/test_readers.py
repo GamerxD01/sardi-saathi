@@ -80,3 +80,11 @@ def test_raw_copy_has_no_phone_numbers(loaded):
     from common import client
     body = client("s3").get_object(Bucket="test-bucket", Key="raw/shelters/2026-12-18.html")["Body"].read().decode()
     assert not re.search(r"(?<!\d)[6-9]\d{9}(?!\d)", body)
+
+
+def test_empty_release_day_is_fine_but_a_changed_page_is_not(loaded, monkeypatch):
+    monkeypatch.setattr(readers, "fetch", lambda url: '<select id="ContentPlaceHolder1_ddlMonth"></select>')
+    assert readers.grap_stage()["stage"] == 2
+    monkeypatch.setattr(readers, "fetch", lambda url: "<html>maintenance</html>")
+    with pytest.raises(ValueError):
+        readers.grap_stage()

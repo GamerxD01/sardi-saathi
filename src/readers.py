@@ -366,9 +366,11 @@ def current_stage():
 
 @guarded("GRAP stage")
 def grap_stage(event, context):
-    listed = releases(fetch(PIB))
-    if not listed:
-        raise ValueError("PIB release list layout changed: no releases read")
+    page = fetch(PIB)
+    listed = releases(page)
+    # Just after midnight the day's list is still empty, which is fine. A page without its date picker is not.
+    if not listed and "ddlMonth" not in page:
+        raise ValueError("PIB release list layout changed: no releases and no date picker")
     state = {k: v for k, v in current_stage().items() if k != "date"}
     for r in listed:
         if r["prid"] <= state.get("prid", 0):
