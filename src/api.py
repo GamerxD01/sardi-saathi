@@ -39,7 +39,8 @@ def home(_):
         "cold": {**areas["areas"][0], "exact": areas["coldest_exact"], "nameEn": district(areas["areas"][0]["id"])["name"], "at": areas["at"]}
         if areas["available"] else None,
         "coldNight": cold_night() if areas["available"] else None,
-        "grap": {k: rows[0].get(k) for k in ("date", "forecastStage", "forecastAqi", "confidence", "forecastAt")} if rows else None,
+        "grap": {**{k: rows[0].get(k) for k in ("date", "forecastStage", "forecastAqi", "confidence", "forecastAt")},
+                 "held": rows[0]["inputs"]["heldInForce"]} if rows else None,
         "stageNow": {k: stage.get(k) for k in ("stage", "since", "title", "sourceUrl", "checkedAt")}}, 60)
 
 

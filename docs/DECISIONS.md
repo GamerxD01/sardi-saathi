@@ -1,0 +1,33 @@
+# Decisions, and where reality differed from the plan
+
+Everything here was checked against the live source on 18 December 2026.
+
+| Plan | What we found | What we did |
+|---|---|---|
+| GRAP rules from the 2023 revision | CAQM revised the schedule on 29.09.2026. AQI bands are unchanged. Vehicle limits now include Sonipat, and classes go hybrid, not online only | Rules quoted from the [current schedule](https://caqm.nic.in/FileUploadDomain/WebsiteDocument/GRAP/GRAP%20Schedule/01fcdebf-83e1-4cfe-bc0c-d0b1470a4d4e.pdf) |
+| "Stage II on 7 December" as a hook | CAQM's order list has no December order. Stage II was ordered on 2 November and has stayed in force; Stage III ran 6 to 17 November | Line dropped |
+| 474 deaths "between 15 Dec and 10 Jan" | The NGO's own table and NHRC's "56 days" mean 15 November to 10 January | Dates corrected |
+| About 190 shelters, about 8,000 free beds | 383 listed, 284 reported on 17 December | 11,181, counted only over shelters that reported |
+| Read the stage from caqm.nic.in | The site is a JavaScript app with an encrypted API | CAQM's releases on PIB, with a manual override |
+| Geocode shelter names | Each shelter's page gives official coordinates (with the lat and lng labels swapped), its revenue district and its purpose | Read once, one page a second; Amazon Location only fills gaps |
+| MP3 links valid for 48 hours | A link signed by a Lambda role stops working when the role's session ends, long before that | Signed for 15 minutes at the moment Twilio asks |
+| GRAP forecast at 20:00 | The GRAP call also starts at 20:00 | Forecast at 19:45 |
+| Stage follows the AQI band | CAQM keeps a stage on well after the air leaves the band (III was lifted at AQI 204) | We forecast the stage likely to be *in force*. A stage is only forecast to lift, one step, when the corrected AQI is 100 points below it. The plain band is stored too |
+| CAMS used as it is | It reads well below Delhi's monitors | Scaled by the last 24 hours at the monitors (limited to 0.5 to 3 times); with no monitors, confidence drops a level |
+| WAQI as a fallback | It publishes the US index, not concentrations | Converted back to µg/m³ first |
+| 9 stops calls everywhere | In the morning count, 9 can mean nine people | 99 stops calls there |
+| Anyone can be offered the nearest shelter | Some are for women, families, children or treatment | Matched to who the bed is for |
+
+**Number words.** The guardrail rejects numbers written as Hindi words, except एक and दो on their own, which are also everyday words ("a", "give"). With a unit after them they are rejected too.
+
+**Registration replies.** The site gives the same answer whether a number is new, already registered or has opted out, so nobody can use the form to look people up. A number that pressed 9 can't be added again from the site.
+
+**Encryption.** DynamoDB encrypts every table at rest by default with a key AWS owns, at no cost.
+
+**District names.** We use the 11 revenue districts that the shelter board uses. The points are set by hand; `scripts/check_districts.py` compares them with Amazon Location.
+
+## Not yet confirmed on live systems
+
+- OpenAQ and WAQI responses: written from their documentation, because both need a key.
+- Whether PIB and the shelter board answer requests from AWS in Mumbai. `scripts/first_run.sh` shows this at once.
+- Nova's Hindi and Polly's reading of English shelter names. Listen to all four dry-run MP3s before filming.

@@ -2,7 +2,7 @@
 import statistics
 
 import aqi
-from common import age_hours, alert, day, districts, event_log, get, iso, put
+from common import age_hours, alert, data_file, day, districts, event_log, get, iso, put
 from facts import fresh, latest
 from readers import current_stage
 
@@ -78,7 +78,8 @@ def forecast(event=None, context=None):
 
 def score(event=None, context=None):
     date, state = (event or {}).get("date") or day(), current_stage()
-    row = get("graplog", {"date": date})
+    first = data_file("first_forecast.json")  # made and committed on 18 Dec, before the stack existed
+    row = get("graplog", {"date": date}) or (first if first["date"] == date else None)
     if not row or "forecastStage" not in row:
         event_log("grap_score_skipped", date=date, reason="no forecast was saved for this day")
         return {"date": date, "scored": False}

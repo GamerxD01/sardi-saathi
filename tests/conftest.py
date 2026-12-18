@@ -18,6 +18,9 @@ os.environ.update(AWS_DEFAULT_REGION="ap-south-1", AWS_REGION="ap-south-1", AWS_
                   SCHEDULER_ROLE_ARN="arn:role", ALERT_TOPIC="arn:aws:sns:ap-south-1:123456789012:alerts",
                   **{f"{t.upper()}_TABLE": t for t in TABLES})
 os.environ.pop("AWS_CA_BUNDLE", None)
+import brain as _brain  # noqa: E402
+
+ASK_AGENT = _brain.ask_agent
 FIXTURES = Path(__file__).parent / "fixtures"
 CAPTURED = "2026-12-18"
 
@@ -91,3 +94,10 @@ def loaded(aws, monkeypatch):
     readers.grap_stage()
     grap.forecast()
     return readers
+
+
+@pytest.fixture
+def real_agent(monkeypatch):
+    """Undo the stand-in that the call tests put in front of the agent."""
+    import brain
+    monkeypatch.setattr(brain, "ask_agent", ASK_AGENT)
