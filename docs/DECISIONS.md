@@ -26,8 +26,9 @@ Everything here was checked against the live source on 18 December 2026.
 
 **District names.** We use the 11 revenue districts that the shelter board uses. The points are set by hand; `scripts/check_districts.py` compares them with Amazon Location.
 
+Confirmed after deploying on 19 December 2026: PIB, the shelter board and Open-Meteo all answer requests from AWS in Mumbai.
+
 ## Not yet confirmed on live systems
 
 - OpenAQ and WAQI responses: written from their documentation, because both need a key.
-- Whether PIB and the shelter board answer requests from AWS in Mumbai. `scripts/first_run.sh` shows this at once.
 - Nova's Hindi and Polly's reading of English shelter names. Listen to all four dry-run MP3s before filming.

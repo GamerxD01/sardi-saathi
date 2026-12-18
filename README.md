@@ -3,7 +3,7 @@
 **Sardi Saathi reads Delhi's live winter data and phones people in Hindi: how cold it is, how bad the air is, and where a bed is free tonight. Any keypad phone will do.**
 
 - Video: _add the YouTube link_
-- Live site: _add the Amplify link printed by `scripts/deploy_site.sh`_
+- Live site: https://main.d3gengjvsht01z.amplifyapp.com
 
 ![Architecture](docs/architecture.png)
 
