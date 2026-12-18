@@ -48,9 +48,11 @@ Written by the system at 1:07 am on 19 December 2026, from that night's data:
 
 | Tonight's map | Cold against empty beds |
 |---|---|
-| ![Map of Delhi with shelters coloured by free beds and live air quality per district](docs/screens/map.jpg) | ![Empty beds and night temperature for the last week](docs/screens/week.jpg) |
+| ![Map of Delhi with shelters coloured by free beds and live air quality per district](docs/screens/map.jpg) | ![Empty beds and night temperature from 12 to 17 December 2026](docs/screens/week.jpg) |
 | **Every call, step by step** | **Nothing to learn** |
 | ![The pipeline page showing each recorded step of one call](docs/screens/pipeline.jpg) | ![The home page with a keypad phone](docs/screens/home.jpg) |
+
+The chart is the whole problem in one picture: between 12 and 16 December the nights got 3.5°C colder, and the number of empty beds hardly moved.
 
 Each family also gets a private page with the result of every call to their grandparent. It shows no name and no number.
 
