@@ -208,3 +208,29 @@ def test_fixed_scripts_stay_short(world):
         text = scripts_hi.TEMPLATES[role](brain.base_facts(role, common.get("people", {"personId": role})))
         print(role, len(text.split()), text)
         assert len(text.split()) <= 70
+
+
+@pytest.mark.parametrize("name,want", [
+    ("At Property No.1546-51/VIII.( Gali Borian, Ajmere Gate)", "Gali Borian, Ajmere Gate"),
+    ("At Ist floor property no.1675/VIII, Himmat Garh", "1st floor, Himmat Garh"),
+    ("Bangla Sahib Gurudwara Site-5", "Bangla Sahib Gurudwara Site-5"),
+    ("Katra Maula Bux, Roshanara Road", "Katra Maula Bux, Roshanara Road"),
+    ("Kalkaji Mandir (2 Tents)", "Kalkaji Mandir"), ("Geeta Colony, Third Floor (Family)", "Geeta Colony, Third Floor, Family")])
+def test_names_are_made_speakable(name, want):
+    assert facts.spoken_name(name) == want
+
+
+def test_trial_refusal_of_extra_settings_falls_back_once(aws, monkeypatch):
+    import io
+    import urllib.error
+    for k in ("twilio_sid", "twilio_token", "twilio_number"):
+        common.client("ssm").put_parameter(Name=f"/sardi/{k}", Value="x", Type="SecureString")
+    sent = []
+
+    def urlopen(req, timeout):
+        sent.append(req.data.decode())
+        if "Timeout" in sent[-1]:
+            raise urllib.error.HTTPError(req.full_url, 400, "Bad", {}, io.BytesIO(b"not on trial"))
+        return type("R", (), {"__enter__": lambda s: s, "__exit__": lambda *a: None, "read": lambda s: b'{"sid":"CA9"}'})()
+    monkeypatch.setattr(calls.urllib.request, "urlopen", urlopen)
+    assert calls.twilio_call(PHONE, "c1") == "CA9" and len(sent) == 2 and "StatusCallbackEvent" not in sent[1]

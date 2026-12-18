@@ -1,5 +1,6 @@
 """What we know right now, read back from storage. The agent's tools and the fixed scripts both use only this."""
 import math
+import re
 from functools import lru_cache
 
 from boto3.dynamodb.conditions import Key
@@ -67,6 +68,14 @@ def direction(a, b):
     return names[round(math.degrees(math.atan2(east, north)) / 45) % 8]
 
 
+def spoken_name(name):
+    """The board's names are written for paper. Keep the landmark, drop property numbers and stray punctuation."""
+    s = re.sub(r"\(\s*\d+\s*tents?\s*\)|\bproperty\s+no\.?\s*[\w/\-]+", " ", name, flags=re.I)
+    s = re.sub(r"^\s*at\b", "", re.sub(r"\bIst\b", "1st", s), flags=re.I)
+    parts = [re.sub(r"\s+", " ", p).strip(" .-") for p in re.split(r"[(),]", s)]
+    return ", ".join(p for p in parts if p) or name
+
+
 def suits(shelter, group):
     """Never send someone to a shelter kept for another group."""
     text = f"{shelter.get('purpose') or ''} {shelter['name']}".lower()
@@ -108,7 +117,7 @@ def find_shelters(lat, lng, k=3, group="any"):
         if free <= 0 or not suits(s, group):
             continue
         there = (s["lat"], s["lng"])
-        options.append({"code": s["code"], "name": s["name"], "free_beds": free, "lat": s["lat"], "lng": s["lng"],
+        options.append({"code": s["code"], "name": spoken_name(s["name"]), "free_beds": free, "lat": s["lat"], "lng": s["lng"],
                         "line": km(here, there), "direction": direction(here, there),
                         "count_is_from": "last night" if s["nights"][-1]["date"] == day(-1) else "the latest count"})
     options = sorted(options, key=lambda o: o["line"])[: k + 2]

@@ -57,17 +57,21 @@ def link(key):
 # ---------- dialler ----------
 def twilio_call(to, call_id):
     sid, token, base = param("twilio_sid"), param("twilio_token"), os.environ["PUBLIC_URL"]
-    form = [("To", to), ("From", param("twilio_number")), ("Url", f"{base}/twiml?callId={call_id}"), ("Timeout", "25"),
-            ("StatusCallback", f"{base}/status?callId={call_id}"),
-            *[("StatusCallbackEvent", e) for e in ("initiated", "ringing", "answered", "completed")]]
-    req = urllib.request.Request(f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Calls.json",
-                                 data=urllib.parse.urlencode(form).encode(),
-                                 headers={"Authorization": "Basic " + base64.b64encode(f"{sid}:{token}".encode()).decode()})
-    try:
-        with urllib.request.urlopen(req, timeout=15) as res:
-            return json.loads(res.read())["sid"]
-    except urllib.error.HTTPError as err:
-        raise RuntimeError(f"Twilio said {err.code}: {err.read().decode('utf-8', 'replace')[:200]}") from None
+    basic = [("To", to), ("From", param("twilio_number")), ("Url", f"{base}/twiml?callId={call_id}"),
+             ("StatusCallback", f"{base}/status?callId={call_id}")]
+    full = [*basic, ("Timeout", "25"), *[("StatusCallbackEvent", e) for e in ("initiated", "ringing", "answered", "completed")]]
+    for form in (full, basic):  # a free trial may refuse the optional settings; a refused request rings nobody
+        req = urllib.request.Request(f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Calls.json",
+                                     data=urllib.parse.urlencode(form).encode(),
+                                     headers={"Authorization": "Basic " + base64.b64encode(f"{sid}:{token}".encode()).decode()})
+        try:
+            with urllib.request.urlopen(req, timeout=15) as res:
+                return json.loads(res.read())["sid"]
+        except urllib.error.HTTPError as err:
+            why = f"Twilio said {err.code}: {err.read().decode('utf-8', 'replace')[:200]}"
+            event_log("twilio_refused", reason=why, optionalSettings=form is full)
+            if err.code != 400 or form is basic:
+                raise RuntimeError(why) from None
 
 
 def refuse(person_id, call_type, why):

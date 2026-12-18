@@ -504,6 +504,7 @@ Resources:
     Properties:
       FunctionName: !Sub ${AWS::StackName}-twilio-twiml
       Handler: calls.twiml
+      MemorySize: 512
       Policies:
         - DynamoDBCrudPolicy: {TableName: !Ref Calls}
         - S3ReadPolicy: {BucketName: !Ref Bucket}
@@ -523,6 +524,7 @@ Resources:
     Properties:
       FunctionName: !Sub ${AWS::StackName}-twilio-gather
       Handler: calls.gather
+      MemorySize: 1024  # Twilio waits only 5 seconds, and key 2 has to make new audio
       Environment:
         Variables:
           DIALLER_ARN: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-dialler

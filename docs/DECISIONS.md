@@ -32,5 +32,5 @@ Confirmed after deploying on 19 December 2026: PIB, the shelter board and Open-M
 
 ## Not yet confirmed on live systems
 
-- OpenAQ and WAQI responses: written from their documentation, because both need a key.
+- WAQI responses: written from its documentation. OpenAQ is confirmed: 11 of 11 districts on 19 December 2026.
 - Nova's Hindi and Polly's reading of English shelter names. Listen to all four dry-run MP3s before filming.
