@@ -1,6 +1,6 @@
 # Demo video, under 3:00
 
-Record at 1080p. Crop or blur every phone number. Take the figures from the live site on the day, and change the lines below to match.
+Record at 1080p. Crop or blur every phone number. The Scorecard and Pipeline pages are not in the site's menu: open them with `#/scorecard` and `#/pipeline`. Take the figures from the live site on the day, and change the lines below to match.
 
 | Time | On screen | You say |
 |---|---|---|

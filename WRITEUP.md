@@ -26,7 +26,7 @@ Each family gets a private page with every call's result, and the map sets a wee
 
 ## How it works
 
-EventBridge Scheduler starts Lambda readers for weather, air, shelters and the GRAP stage. At call time a Strands agent on Amazon Nova 2 Lite calls tools over that stored data and writes a short Hindi script. Code checks every number in it. Polly speaks it, S3 holds the MP3 and Twilio rings the phone. Each key press comes back through API Gateway. Every step is stored with its time, and the site's Pipeline page plays it back.
+EventBridge Scheduler starts Lambda readers for weather, air, shelters and the GRAP stage. At call time a Strands agent on Amazon Nova 2 Lite calls tools over that stored data and writes a short Hindi script. Code checks every number in it. Polly speaks it, S3 holds the MP3 and Twilio rings the phone. Each key press comes back through API Gateway. Every step is stored with its time, and a [page for judges](https://main.d3gengjvsht01z.amplifyapp.com/#/pipeline) plays it back.
 
 ## Where AWS fits
 
@@ -42,7 +42,7 @@ SAM deploys everything. Scheduler, Lambda, DynamoDB, S3 and API Gateway run it. 
 
 ## Results so far
 
-_Fill in from the live Scorecard page just before submitting. Use only what it shows._
+_Fill in from the live [Scorecard page](https://main.d3gengjvsht01z.amplifyapp.com/#/scorecard) just before submitting. Use only what it shows._
 
 - GRAP: __ of __ nights right. The first forecast (19 December, Stage II, low confidence) was committed at 23:56 on 18 December, before that day began.
 - Helper counts beside the official change: __

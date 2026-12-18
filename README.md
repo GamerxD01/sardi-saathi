@@ -57,7 +57,7 @@ Written by the system at 1:07 am on 19 December 2026, from that night's data:
 
 The chart is the whole problem in one picture: between 12 and 16 December the nights got 3.5°C colder, and the number of empty beds hardly moved.
 
-Each family also gets a private page with the result of every call to their grandparent. It shows no name and no number.
+The public site has three pages: **Home**, **Register** and **Map**, in Hindi and English. Each family also gets a private page with the result of every call to their grandparent. It shows no name and no number.
 
 ## It checks itself
 
@@ -114,7 +114,7 @@ flowchart LR
 ### Where it stands, 19 December 2026
 
 - **Live:** data readers, forecast, voice, schedules, site, and dry runs of every call type.
-- **Waiting on AWS:** the Nova 2 Lite agent is built and tested, but AWS hasn't cleared this account for Bedrock yet ("Operation not allowed"). Until it is, calls use the fixed Hindi scripts, filled with live data. The Pipeline page shows this on each call.
+- **Waiting on AWS:** the Nova 2 Lite agent is built and tested, but AWS hasn't cleared this account for Bedrock yet ("Operation not allowed"). Until it is, calls use the fixed Hindi scripts, filled with live data. The [call record page](https://main.d3gengjvsht01z.amplifyapp.com/#/pipeline) shows this on each call.
 
 ## Built for Winter Hacks
 
