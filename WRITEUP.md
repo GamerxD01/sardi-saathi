@@ -20,6 +20,9 @@ Sardi Saathi reads the data every morning and evening and phones people in Hindi
 | Bed call | 6 pm on cold or foggy nights | the nearest shelter with free beds, how far and which way |
 | Helper call | 7 pm on cold or foggy nights | the coldest areas and shelters with space; next morning it asks how many people were helped |
 | Kal Ka GRAP | 8 pm | tomorrow's likely pollution stage and what it means for your car or your child's school |
+| Angithi call | 9 pm on cold nights | why a coal brazier must not burn in a closed room |
+
+Each family gets a private page with every call's result, and the map sets a week of empty beds beside night temperatures.
 
 ## How it works
 
@@ -27,7 +30,7 @@ EventBridge Scheduler starts Lambda readers for weather, air, shelters and the G
 
 ## Where AWS fits
 
-SAM deploys everything. Scheduler, Lambda, DynamoDB, S3 and API Gateway run it. Bedrock and Polly write and speak each call. Amazon Location gives walking distances and the map. Amplify hosts the site. SNS sends failure alerts.
+SAM deploys everything. Scheduler, Lambda, DynamoDB, S3 and API Gateway run it. Bedrock and Polly write and speak each call. Amazon Location gives walking distances and the map. Amplify hosts the site. SNS e-mails failures, severe air or fog, and missed calls.
 
 ## Data and honesty
 

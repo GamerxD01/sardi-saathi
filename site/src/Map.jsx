@@ -53,7 +53,7 @@ export default function MapPage() {
       if ((show.air || show.next) && aqi != null) {
         const el = document.createElement('div'); el.className = 'pin'; el.style.background = aqiTone(aqi)
         const band = x.tomorrow?.bandStage
-        el.textContent = show.next ? `${aqi}${band ? `, ${t('स्टेज', 'Stage')} ${ROMAN[band]}` : ''}` : `AQI ${aqi}`
+        el.textContent = show.next ? `${aqi}${band ? ` · ${ROMAN[band]}` : ''}` : `AQI ${aqi}`
         out.push(new maplibregl.Marker({ element: el }).setLngLat([x.lng, x.lat]).addTo(m))
       }
       if (show.rounds && x.helpersTonight) {

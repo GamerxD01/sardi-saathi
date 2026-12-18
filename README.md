@@ -1,11 +1,81 @@
-# Sardi Saathi (सर्दी साथी)
+<p align="center"><img src="docs/banner.svg" alt="Sardi Saathi: on a cold night, a phone call that knows the way. A keypad phone rings and shows the five daily calls in Hindi." width="100%"></p>
 
-**Sardi Saathi reads Delhi's live winter data and phones people in Hindi: how cold it is, how bad the air is, and where a bed is free tonight. Any keypad phone will do.**
+<p align="center">
+<a href="https://main.d3gengjvsht01z.amplifyapp.com"><b>Live site</b></a> &nbsp;·&nbsp;
+<a href="https://main.d3gengjvsht01z.amplifyapp.com/#/map"><b>Tonight's map</b></a> &nbsp;·&nbsp;
+<a href="https://main.d3gengjvsht01z.amplifyapp.com/#/scorecard"><b>Were we right?</b></a> &nbsp;·&nbsp;
+<a href="https://main.d3gengjvsht01z.amplifyapp.com/#/pipeline"><b>Watch a call being made</b></a> &nbsp;·&nbsp;
+<a href="WRITEUP.md"><b>Writeup</b></a>
+</p>
 
-- Video: _add the YouTube link_
-- Live site: https://main.d3gengjvsht01z.amplifyapp.com
+<p align="center">
+<img alt="Built on AWS SAM" src="https://img.shields.io/badge/AWS-SAM%20%C2%B7%20Lambda%20%C2%B7%20Bedrock%20%C2%B7%20Polly-ffb81c?style=flat-square&labelColor=10233a">
+<img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-0a5a86?style=flat-square&labelColor=10233a">
+<img alt="96 tests passing" src="https://img.shields.io/badge/tests-96%20passing-0b6e5f?style=flat-square&labelColor=10233a">
+<img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-465568?style=flat-square&labelColor=10233a">
+</p>
 
-![Architecture](docs/architecture.png)
+# 11,181 beds were empty that night
+
+On 17 December 2026, 284 of Delhi's night shelters reported room for 17,714 people. 6,856 came. The [figures are public](https://www.delhishelterboard.in/occupancy-report/), on a web page. Someone sleeping outside with a keypad phone will never see them.
+
+**Sardi Saathi (सर्दी साथी, "winter companion") reads Delhi's live winter data morning and evening, and phones the people it matters to, in Hindi.** There is nothing to install and nothing to read.
+
+## What a call sounds like
+
+Written by the system at 1:07 am on 19 December 2026, from that night's data:
+
+> **नमस्ते, सर्दी साथी से बोल रही हूँ। आपके सबसे पास का रैन बसेरा है Gali Borian, Ajmere Gate। यह दक्षिण-पश्चिम की तरफ़ क़रीब 0.6 किलोमीटर दूर है। सबसे ताज़ा गिनती में वहाँ 102 बिस्तर ख़ाली थे।**
+>
+> *Hello, this is Sardi Saathi. The night shelter nearest to you is Gali Borian, Ajmere Gate. It is about 0.6 km to the south-west. By the latest count it had 102 beds free.*
+
+## Five calls a day
+
+| | Call | Who gets it | What it says | Keys |
+|---|---|---|---|---|
+| **7 am** | **Dadi call** | grandparents, registered by family | today's low, fog, air and the GRAP stage in force, with one tip | `1` I'm fine `2` repeat |
+| **6 pm** | **Bed call** | people who need a bed tonight | the nearest shelter with space, how far and which way | `1` repeat `2` next shelter |
+| **7 pm** | **Helper call** | volunteers and NGO workers | where it will be coldest, and which shelters have room | `1` I'll do a round |
+| **8 pm** | **Kal Ka GRAP** | car owners and parents | tomorrow's likely pollution stage, how sure we are, and what it means for their car or school | `1` repeat `2` remind me at 7 am |
+| **9 pm** | **Angithi call** | the same grandparents | tonight's low, and why a coal brazier must not burn in a closed room | `1` understood `2` repeat |
+
+- Two missed Dadi calls, ten minutes apart, and **the family's phone rings**.
+- The 6 pm and 7 pm calls go out on cold or foggy nights, the 9 pm call on cold ones.
+- At 7:15 the next morning, helpers are asked how many people they helped. They type the number.
+- Pressing `9` in any call stops them all (`99` in the morning count, where 9 could mean nine people).
+
+## See it
+
+| Tonight's map | Cold against empty beds |
+|---|---|
+| ![Map of Delhi with shelters coloured by free beds and live air quality per district](docs/screens/map.jpg) | ![Empty beds and night temperature for the last week](docs/screens/week.jpg) |
+| **Every call, step by step** | **Nothing to learn** |
+| ![The pipeline page showing each recorded step of one call](docs/screens/pipeline.jpg) | ![The home page with a keypad phone](docs/screens/home.jpg) |
+
+Each family also gets a private page with the result of every call to their grandparent. It shows no name and no number.
+
+## It checks itself
+
+**No made-up number gets spoken.** Every number in the AI's script must match something a tool returned, in the same unit. If one doesn't, the script is thrown away and a fixed Hindi one is used.
+
+For example, from the test suite:
+
+```text
+agent writes   "... एक्यूआई 412 होगा"        (the AQI will be 412)
+tools returned  stage 2, AQI 316
+number check    412 is not in any tool result  ->  fixed script is spoken, reason is logged
+```
+
+**Forecasts are marked in public.** Each evening's GRAP forecast is saved, then scored the next evening against the stage CAQM actually has in force. Misses stay on the [scorecard](https://main.d3gengjvsht01z.amplifyapp.com/#/scorecard).
+
+**Help is measured against official counts.** What helpers report sits beside the change in shelter occupancy that the board publishes the next day.
+
+## How it works
+
+![Architecture: public sources are read by Lambda into DynamoDB and S3, a Bedrock agent writes a script, a number check passes it, and the dialler rings a keypad phone](docs/architecture.png)
+
+<details>
+<summary><b>The same thing as a flowchart</b></summary>
 
 ```mermaid
 flowchart LR
@@ -17,29 +87,9 @@ flowchart LR
   G -->|pass, or fixed script| P[Polly] --> T[Twilio] --> K((Keypad phone))
   K -->|key press| A[API Gateway] --> DB --> W[Amplify site]
 ```
+</details>
 
-## The four calls
-
-| Call | Who | When (IST) | Says | Keys |
-|---|---|---|---|---|
-| Dadi call | grandparents, registered by family | 7:00 am daily | today's low, fog, AQI, GRAP stage in force, one tip | 1 I'm fine, 2 repeat. Two missed calls, ten minutes apart, ring the family |
-| Bed call | people who need a bed tonight | 6:00 pm, cold or foggy nights | nearest shelter with free beds, distance, direction | 1 repeat, 2 next shelter |
-| Helper call | volunteers, NGO workers | 7:00 pm, cold or foggy nights | coldest areas, shelters with space nearby | 1 I'll do a round. At 7:15 next morning: type how many people you helped |
-| Kal Ka GRAP | car owners, parents | 8:00 pm daily | tomorrow's likely GRAP stage, how sure, what it means for them | 1 repeat, 2 remind me at 7 am |
-
-Pressing 9 in any call stops all further calls (99 in the morning count, where 9 could mean nine people).
-
-## It checks itself
-
-- **Numbers:** code compares every number in the agent's script with what the tools returned, including its unit. If one doesn't match, a fixed Hindi script is used instead, and the log says so.
-- **Forecasts:** each evening's GRAP forecast is stored and scored the next evening against the stage CAQM has in force. Misses stay on the scorecard.
-- **Shelters:** helpers' counts sit beside the change in night occupancy that the shelter board publishes the next day.
-
-## How it fits the Winter Hacks ideas
-
-It joins three of them: **Clear Air Window** (smog-aware choices), **Blanket Run** (shelters and volunteers) and **Fog Mode** (warnings before trouble).
-
-## AWS services and what each one does
+### What each AWS service does
 
 | Service | Job |
 |---|---|
@@ -54,24 +104,49 @@ It joins three of them: **Clear Air Window** (smog-aware choices), **Blanket Run
 | Amazon Location Service | map tiles, walking distance to shelters, positions the shelter board doesn't give |
 | Amplify Hosting | the website |
 | SSM Parameter Store | secrets and the dry-run switch |
-| SNS, CloudWatch Logs | failure e-mails; logs kept 3 days |
+| SNS, CloudWatch Logs | e-mails for failures, severe air or fog, and two missed calls; logs kept 3 days |
 
-## Set it up
+### Where it stands, 19 December 2026
+
+- **Live:** data readers, forecast, voice, schedules, site, and dry runs of every call type.
+- **Waiting on AWS:** the Nova 2 Lite agent is built and tested, but AWS hasn't cleared this account for Bedrock yet ("Operation not allowed"). Until it is, calls use the fixed Hindi scripts, filled with live data. The Pipeline page shows this on each call.
+
+## Built for Winter Hacks
+
+It joins three of the ideas the organisers suggested: **Clear Air Window** (smog-aware choices), **Blanket Run** (shelters and volunteers) and **Fog Mode** (warnings before trouble).
+
+## Run your own
 
 You need the AWS CLI (signed in), the SAM CLI, Node 20+, Python 3.12 (or Docker) and a Twilio number. On Windows use Git Bash.
 
-1. `git clone https://github.com/GamerxD01/sardi-saathi && cd sardi-saathi`
-2. `scripts/set_secrets.sh` asks for the Twilio, OpenAQ and WAQI values and the numbers that agreed to be called.
-3. `ALERT_EMAIL=you@example.com scripts/deploy.sh`, then confirm the e-mail from SNS.
-4. `scripts/first_run.sh` reads every source once and prints one real row per table.
-5. `scripts/deploy_site.sh`, then register a person on the site.
-6. `scripts/call_now.sh people` shows IDs; `scripts/call_now.sh <id> dadi` makes a dry run. See it on the Pipeline page.
-7. `scripts/call_now.sh dry-run off` allows real calls, only to numbers on the allowlist.
-8. `scripts/verify.sh` runs every check. `scripts/pause_all.sh` stops all schedules.
+```bash
+git clone https://github.com/GamerxD01/sardi-saathi && cd sardi-saathi
+scripts/set_secrets.sh                                # Twilio, OpenAQ, and the numbers that agreed to be called
+ALERT_EMAIL=you@example.com scripts/deploy.sh         # then confirm the e-mail from SNS
+scripts/first_run.sh                                  # reads every source once and prints one real row per table
+scripts/deploy_site.sh                                # publishes the website
+```
 
-## Cost guardrails
+<details>
+<summary><b>Make a call, check everything, stop everything</b></summary>
 
-No servers, VPC, NAT or provisioned capacity. MP3s expire after 2 days and logs after 3. Dry run is on by default. `scripts/cost_check.sh` shows the month so far. Phone calls are billed by Twilio, not AWS.
+| Command | What it does |
+|---|---|
+| `scripts/call_now.sh people` | lists registered people by ID, numbers masked |
+| `scripts/call_now.sh <id> dadi` | makes one call; a dry run unless you switched that off |
+| `scripts/call_now.sh dry-run off` | allows real calls, only to numbers on the allowlist |
+| `scripts/verify.sh` | tests, secret scan and live checks |
+| `scripts/cost_check.sh` | this month's spend so far |
+| `scripts/pause_all.sh` | stops all daily schedules |
+</details>
+
+**Built to stay small:** no servers, VPC, NAT or provisioned capacity. Audio is deleted after 2 days and logs after 3. Phone calls are billed by Twilio, not AWS.
+
+## Privacy and consent
+
+- Only numbers on an allowlist, whose owners agreed, can be rung. Dry run is on by default.
+- Numbers are shown only as their last 2 digits, and never reach the AI model.
+- The shelter report lists staff phone numbers. They are removed before anything is stored.
 
 ## Limits, plainly
 
@@ -81,8 +156,12 @@ No servers, VPC, NAT or provisioned capacity. MP3s expire after 2 days and logs 
 - A shelter is skipped unless both of its last two nights were reported, and shelters kept for women, families or treatment aren't offered to others.
 - CAQM's site can't be read by a program, so the stage comes from CAQM's press releases on PIB. If the rule and the model disagree on a title, nothing changes and an e-mail asks for a person.
 
+Need a shelter in Delhi now? The shelter board's free helpline is [**14461**](https://delhishelterboard.in/main/?page_id=3346). In an emergency, call **112**.
+
 ## Data credits
 
 Weather and CAMS air-quality forecasts: [Open-Meteo](https://open-meteo.com/), CC BY 4.0, with CAMS data from Copernicus. Station readings: [OpenAQ](https://openaq.org/) and [WAQI](https://aqicn.org/), from CPCB and other monitors. Shelters: [Delhi Urban Shelter Improvement Board](https://www.delhishelterboard.in/occupancy-report/). GRAP schedule and orders: [CAQM](https://caqm.nic.in/), through [PIB](https://www.pib.gov.in/). Cross-checked by eye with [IITM's Air Quality Early Warning System](https://ews.tropmet.res.in/).
 
-Code: MIT licence.
+## Licence
+
+[MIT](LICENSE). Built by [Chandra Prakash](https://github.com/GamerxD01) for Winter Hacks 2026.

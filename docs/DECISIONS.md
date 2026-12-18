@@ -18,11 +18,14 @@ Everything here was checked against the live source on 18 December 2026.
 | A geocoded name can be trusted | Some matches were up to 27 km off ("Old Yamuna Bridge 3") | Positions more than 10 km from the shelter's district centre (16 km for the board's own) are dropped |
 | WAQI as a fallback | It publishes the US index, not concentrations | Converted back to µg/m³ first |
 | 9 stops calls everywhere | In the morning count, 9 can mean nine people | 99 stops calls there |
+| Angithi call written by the agent | This is safety advice: carbon monoxide from a brazier in a closed room kills | Always the fixed script, and judged by the person's own district |
+| Chart of empty beds against cold | Different shelters report on different nights, so plain totals can't be compared | Only shelters that reported every night are counted |
+| CPCB readings through data.gov.in | OpenAQ gives the same monitors with hourly history, which a 24-hour AQI needs | OpenAQ first, WAQI as the fallback |
 | Anyone can be offered the nearest shelter | Some are for women, families, children or treatment | Matched to who the bed is for |
 
 **Number words.** The guardrail rejects numbers written as Hindi words, except एक and दो on their own, which are also everyday words ("a", "give"). With a unit after them they are rejected too.
 
-**Registration replies.** The site gives the same answer whether a number is new, already registered or has opted out, so nobody can use the form to look people up. A number that pressed 9 can't be added again from the site.
+**Registration replies.** The site gives the same answer whether a number is new, already registered or has opted out, so nobody can use the form to look people up. A number that pressed 9 can't be added again from the site. A repeat sign-up gets a family-page link of the same shape that shows nothing, for the same reason.
 
 **Encryption.** DynamoDB encrypts every table at rest by default with a key AWS owns, at no cost.
 
