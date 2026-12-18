@@ -93,3 +93,7 @@ footer{background:var(--fog);font-size:.92rem;padding-block:26px}footer p+p{marg
 @media(max-width:1000px){.heroGrid{grid-template-columns:1fr;gap:38px;padding-block:36px 48px}.pipe{grid-template-columns:1fr}.callList{max-height:260px}}
 @media(max-width:760px){.figures dl{grid-template-columns:1fr}.fig,.fig+.fig{padding:18px 0;border-left:0;border-bottom:1px solid var(--line)}.pair{grid-template-columns:1fr}.legend{margin-left:0}nav{order:3;width:100%}}
 @media(max-width:560px){.phoneRow{grid-template-columns:1fr}.phoneRow .tabs{grid-template-columns:1fr 1fr}.phone{width:268px;margin-inline:auto}.roles{grid-template-columns:1fr}}
+.says{white-space:normal;font-weight:650}
+.week{margin-top:46px;max-width:720px}.week h2{margin-top:0}.week figure{margin:18px 0 0}.week figcaption{font-weight:650}
+.week svg{width:100%;height:auto;display:block}.week text{font-size:15px;text-anchor:middle;fill:var(--ink);font-variant-numeric:tabular-nums}.week .day{fill:var(--soft)}
+.week .beds{fill:var(--good)}.week .cold{fill:none;stroke:var(--link);stroke-width:2}.week .dot{fill:var(--link);stroke:#fff;stroke-width:2}.week .axis{stroke:var(--line)}.week .dim{opacity:.45}

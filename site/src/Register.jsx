@@ -35,7 +35,7 @@ export default function Register() {
         body: JSON.stringify({ ...f, role, consent: f.consent === 'on', forSomeoneElse: other, personAgreed: f.personAgreed === 'on' }) })
       const out = await res.json()
       const fields = out.fields && Object.fromEntries(Object.entries(out.fields).map(([k, v]) => [k, t(HINDI[k] || v, v)]))
-      setState(res.ok ? { done: out.to } : { failed: fields ? t('फ़ॉर्म में कुछ ठीक करना है।', 'Please check the form.') : t('अभी नंबर नहीं जुड़ पाया। थोड़ी देर बाद कोशिश करें।', out.error), fields })
+      setState(res.ok ? { done: out.to, familyKey: out.familyKey } : { failed: fields ? t('फ़ॉर्म में कुछ ठीक करना है।', 'Please check the form.') : t('अभी नंबर नहीं जुड़ पाया। थोड़ी देर बाद कोशिश करें।', out.error), fields })
     } catch {
       setState({ failed: t('फ़ॉर्म नहीं भेजा जा सका। इंटरनेट देखकर दोबारा भेजें।', 'The form could not be sent. Check your connection and send it again.') })
     }
@@ -46,6 +46,12 @@ export default function Register() {
       <h1>{t('नंबर जुड़ गया', 'Registered')}</h1>
       <p className="lead">{t(`${state.done} पर कॉल तब शुरू होगी जब हम नंबर वाले की सहमति पक्की कर लेंगे। किसी भी कॉल में 9 दबाकर कॉल बंद की जा सकती हैं।`,
         `Calls to ${state.done} start once we have confirmed that the person agrees. Pressing 9 in any call stops them.`)}</p>
+      {state.familyKey && <div className="note">
+        <p><b>{t('परिवार का निजी पन्ना', 'Your private family page')}</b></p>
+        <p>{t('रोज़ की कॉल का नतीजा यहाँ दिखेगा। यह लिंक सँभालकर रखें, यह दोबारा नहीं दिखेगा।', "Each day's call result appears here. Save this link: it is shown only once.")}</p>
+        <p><a href={`#/family/${state.familyKey}`}>{t('पन्ना खोलें', 'Open the page')}</a></p>
+        <p className="hint">{t('अगर यह नंबर पहले से जुड़ा था, तो उस समय मिला लिंक ही काम करेगा।', 'If this number was registered before, only the link from that time works.')}</p>
+      </div>}
       <button className="cta" onClick={() => setState({})}>{t('एक और नंबर जोड़ें', 'Register another')}</button>
     </section>
   )

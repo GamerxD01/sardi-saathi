@@ -2,7 +2,8 @@ import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Lang, Status, useApi, useStage, useT, when } from './lib.jsx'
+import { Lang, ROMAN, Status, useApi, useStage, useT, when } from './lib.jsx'
+import Week from './Week.jsx'
 
 maplibregl.setWorkerUrl(workerUrl) // the library can't find its own worker once bundled
 const KEY = import.meta.env.VITE_MAP_KEY, REGION = import.meta.env.VITE_REGION || 'ap-south-1'
@@ -13,7 +14,7 @@ const aqiTone = (a) => (a == null ? '#5b6670' : a > 400 ? '#7a1020' : a > 300 ? 
 export default function MapPage() {
   const t = useT(), lang = useContext(Lang), stage = useStage(), api = useApi('/api/map', 120000), d = api.data
   const box = useRef(null), map = useRef(null), marks = useRef([])
-  const [show, setShow] = useState({ air: true, beds: true, rounds: true }), [ready, setReady] = useState(false)
+  const [show, setShow] = useState({ air: true, next: false, beds: true, rounds: true }), [ready, setReady] = useState(false)
   const placed = useMemo(() => (d?.shelters || []).filter((s) => s.lat), [d])
 
   useEffect(() => {
@@ -48,10 +49,11 @@ export default function MapPage() {
     m.setLayoutProperty('beds', 'visibility', show.beds ? 'visible' : 'none')
     marks.current.forEach((x) => x.remove())
     marks.current = d.districts.flatMap((x) => {
-      const aqi = x.aqi ?? x.tomorrow?.aqi, out = []
-      if (show.air && aqi != null) {
+      const aqi = show.next ? x.tomorrow?.aqi : x.aqi, out = []
+      if ((show.air || show.next) && aqi != null) {
         const el = document.createElement('div'); el.className = 'pin'; el.style.background = aqiTone(aqi)
-        el.textContent = x.aqi != null ? `AQI ${aqi}` : t(`कल ${aqi}`, `Tmrw ${aqi}`)
+        const band = x.tomorrow?.bandStage
+        el.textContent = show.next ? `${aqi}${band ? `, ${t('स्टेज', 'Stage')} ${ROMAN[band]}` : ''}` : `AQI ${aqi}`
         out.push(new maplibregl.Marker({ element: el }).setLngLat([x.lng, x.lat]).addTo(m))
       }
       if (show.rounds && x.helpersTonight) {
@@ -62,17 +64,19 @@ export default function MapPage() {
     })
   }, [d, ready, show, placed, t])
 
-  const layer = (id, label) => <label className="check"><input type="checkbox" checked={show[id]} onChange={(e) => setShow({ ...show, [id]: e.target.checked })} /><span>{label}</span></label>
+  const layer = (id, label) => <label className="check"><input type="checkbox" checked={show[id]} onChange={(e) => setShow({ ...show, ...(id === 'air' && { next: false }), ...(id === 'next' && { air: false }), [id]: e.target.checked })} /><span>{label}</span></label>
   return (
     <section className="wrap page">
       <h1>{t('आज रात का नक़्शा', "Tonight's map")}</h1>
       <Status state={api} />
       {KEY ? <>
-        <div className="layers">{layer('beds', t('रैन बसेरे', 'Shelters'))}{layer('air', t('हवा', 'Air'))}{layer('rounds', t('मददगार', 'Helpers'))}
+        <div className="layers">{layer('beds', t('रैन बसेरे', 'Shelters'))}{layer('air', t('अभी की हवा', 'Air now'))}{layer('next', t('कल की हवा और ग्रैप', "Tomorrow's air and GRAP"))}{layer('rounds', t('मददगार', 'Helpers'))}
           <p className="legend"><i style={{ background: '#0b6e5f' }} />{t('10 से ज़्यादा ख़ाली', 'over 10 free')} <i style={{ background: '#b86a00' }} />{t('1 से 10', '1 to 10')} <i style={{ background: '#b3261e' }} />{t('भरा', 'full')} <i style={{ background: '#8a939c' }} />{t('गिनती नहीं आई', 'no count')}</p></div>
         <div className="map" ref={box} role="region" aria-label={t('दिल्ली का नक़्शा', 'Map of Delhi')} />
       </> : <p className="note">{t('नक़्शा अभी नहीं जुड़ा है। नीचे वही जानकारी तालिका में है।', 'The map is not connected yet. The same data is in the table below.')}</p>}
       {d && <>
+        <p className="note">{t('किसी को अभी बिस्तर चाहिए? दिल्ली शेल्टर बोर्ड को मुफ़्त फ़ोन करें:', 'Does someone need a bed right now? Call the shelter board, free:')} <a href="tel:14461"><b>14461</b></a></p>
+        <Week nights={d.history} />
         <div className="scroll"><table>
           <caption>{t('ज़िलों का हाल', 'By district')}</caption>
           <thead><tr><th>{t('ज़िला', 'District')}</th><th>{t('रात का कम से कम', "Tonight's low")}</th><th>{t('एक्यूआई (24 घंटे)', 'AQI (24 h)')}</th><th>{t('कल की हवा', "Tomorrow's air")}</th><th>{t('आज मददगार', 'Helpers tonight')}</th></tr></thead>

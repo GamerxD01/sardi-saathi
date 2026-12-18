@@ -63,7 +63,7 @@ export function Status({ state }) {
 
 export const CALLS = {
   dadi: { time: '7:00', hi: 'दादी कॉल', en: 'Dadi call', who: ['दादा-दादी, नाना-नानी', 'Grandparents'],
-    says: ['आज की ठंड, कोहरा, हवा और एक सलाह। दो बार फ़ोन न उठे तो परिवार को फ़ोन जाता है।', "Today's cold, fog and air, and one tip. If two calls go unanswered, the family is phoned."],
+    says: ['आज की ठंड, कोहरा, हवा और एक सलाह। दो बार फ़ोन न उठे तो परिवार को फ़ोन जाता है। बहुत ठंडी रातों में 9 बजे अंगीठी से बचाव की याद।', "Today's cold, fog and air, and one tip. If two calls go unanswered, the family is phoned. On very cold nights, a 9 pm reminder on brazier safety."],
     keys: { 1: ['ठीक हूँ', "I'm fine"], 2: ['दोबारा सुनें', 'Repeat'], 9: ['कॉल बंद', 'Stop calls'] } },
   bed: { time: '18:00', hi: 'बिस्तर कॉल', en: 'Bed call', who: ['जिन्हें आज रात बिस्तर चाहिए', 'People who need a bed tonight'],
     says: ['पास का रैन बसेरा जहाँ जगह है, कितनी दूर और किस तरफ़। ठंडी या कोहरे वाली रातों में।', 'The nearest shelter with space, how far and which way. On cold or foggy nights.'],
@@ -75,4 +75,4 @@ export const CALLS = {
     says: ['कल ग्रैप का कौन सा स्टेज रह सकता है, कितना भरोसा है, और आपकी गाड़ी या बच्चे के स्कूल पर असर।', "Tomorrow's likely GRAP stage, how sure we are, and what it means for your car or your child's school."],
     keys: { 1: ['दोबारा सुनें', 'Repeat'], 2: ['7 बजे याद दिलाएँ', 'Remind me at 7'], 9: ['कॉल बंद', 'Stop calls'] } },
 }
-export const TYPE_NAME = { ...CALLS, family: { hi: 'परिवार को कॉल', en: 'Family call' }, helper_count: { hi: 'सुबह की गिनती', en: 'Morning count' }, grap_reminder: { hi: 'ग्रैप याद', en: 'GRAP reminder' } }
+export const TYPE_NAME = { ...CALLS, angithi: { hi: 'अंगीठी से बचाव', en: 'Angithi safety call' }, family: { hi: 'परिवार को कॉल', en: 'Family call' }, helper_count: { hi: 'सुबह की गिनती', en: 'Morning count' }, grap_reminder: { hi: 'ग्रैप याद', en: 'GRAP reminder' } }
