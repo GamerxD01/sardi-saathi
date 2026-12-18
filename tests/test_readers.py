@@ -118,3 +118,10 @@ def test_blank_new_column_does_not_hide_every_shelter(reported):
 
 def test_new_column_takes_over_once_most_have_reported():
     assert readers.summarise(after_midnight(250))["date"] == "2026-12-18"
+
+
+def test_week_compares_only_shelters_that_reported_every_night():
+    rows = [{"capacity": 50, "days": {"2026-12-16": {"night": 20}, "2026-12-17": {"night": 30}}},
+            {"capacity": 80, "days": {"2026-12-16": {"night": None}, "2026-12-17": {"night": 10}}}]
+    assert readers.week(rows, {"2026-12-17": 8.4}) == [{"date": "2026-12-16", "free": 30, "shelters": 1, "low": None},
+                                                       {"date": "2026-12-17", "free": 20, "shelters": 1, "low": 8.4}]

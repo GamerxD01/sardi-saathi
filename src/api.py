@@ -4,6 +4,7 @@ import hmac
 import json
 import os
 import re
+import secrets
 
 from boto3.dynamodb.conditions import Key
 
@@ -55,6 +56,7 @@ def map_data(_):
                     "aqi": s.get("aqi") if s else None, "station": s.get("station") if s else None, "aqiAt": s["fetchedAt"] if s else None,
                     "tomorrow": by.get(d["id"]), "helpersTonight": len(rounds)})
     return reply(200, {"districts": out, "forecastDate": rows[0]["date"] if rows else None,
+                       "history": shelters.get("history", []) if shelters else [],
                        "shelters": shelters["shelters"] if shelters else [], "sheltersAt": shelters["fetchedAt"] if shelters else None}, 60)
 
 
@@ -85,6 +87,16 @@ def calls(_):
     return reply(200, {"calls": [public_call(c) for c in rows[:25]]})
 
 
+def family(event):
+    """A relative's private page. A wrong or old link looks exactly like a person with no calls yet."""
+    pid, _, key = event["pathParameters"]["key"].partition(".")
+    person, rows = get("people", {"personId": pid}) if pid else None, []
+    if person and person["role"] == "dadi" and hmac.compare_digest(str(person.get("viewKey") or secrets.token_hex(8)).encode(), key.encode()):
+        rows = query("calls", "personId", pid, ScanIndexForward=False, Limit=40)
+    keep = ("callType", "startedAt", "status", "digits", "attempt", "dryRun")
+    return reply(200, {"calls": [{k: c.get(k) for k in keep} for c in rows if c["day"] >= day(-6)]})
+
+
 def one_call(event):
     call = find_call(event["pathParameters"]["id"])
     return reply(200, public_call(call, True)) if call else reply(404, {"error": "No such call."})
@@ -93,6 +105,10 @@ def one_call(event):
 # ---------- registration ----------
 def person_id(role, phone):
     return hmac.new(param("admin_token").encode(), f"{role}:{phone}".encode(), hashlib.sha256).hexdigest()[:20]
+
+
+def registered(role, phone, link):
+    return reply(200, {"ok": True, "to": mask(phone), **({"familyKey": link} if role == "dadi" else {})})
 
 
 def register(event):
@@ -117,8 +133,8 @@ def register(event):
         errors["consent"] = "We can only call with consent."
     if body.get("forSomeoneElse") is True and body.get("personAgreed") is not True:
         errors["personAgreed"] = "The person must have agreed to get these calls."
-    family = normalise_phone(body.get("familyPhone")) if role == "dadi" else None
-    if role == "dadi" and (not family or family == phone):
+    family_phone = normalise_phone(body.get("familyPhone")) if role == "dadi" else None
+    if role == "dadi" and (not family_phone or family_phone == phone):
         errors["familyPhone"] = "Enter a different family number for missed calls."
     if errors:
         return reply(400, {"error": "Please check the form.", "fields": errors})
@@ -127,7 +143,7 @@ def register(event):
     if before:
         # Say the same thing in both cases, so nobody can probe who is registered or who opted out.
         event_log("register_repeat", role=role, optedOut=bool(before.get("optedOutAt")))
-        return reply(200, {"ok": True, "to": mask(phone)})
+        return registered(role, phone, f"{secrets.token_hex(10)}.{secrets.token_urlsafe(16)}")
     lat, lng, area = where["lat"], where["lng"], str(body.get("area") or "").strip()[:80]
     if area:
         try:
@@ -138,7 +154,7 @@ def register(event):
             event_log("geocode_failed", error=type(err).__name__)
     item = {"personId": pid, "role": role, "name": name, "phone": phone, "language": "hi", "district": where["id"],
             "lat": round(lat, 3), "lng": round(lng, 3), "active": True, "consentAt": iso(),
-            "consentBy": "someone else, with the person's agreement" if body.get("forSomeoneElse") is True else "self", "familyPhone": family}
+            "consentBy": "someone else, with the person's agreement" if body.get("forSomeoneElse") is True else "self", "familyPhone": family_phone, "viewKey": secrets.token_urlsafe(16) if role == "dadi" else None}
     if role == "bed":
         item["group"] = body.get("group") if body.get("group") in ("man", "woman", "family") else "any"
     if role == "grap":
@@ -149,11 +165,11 @@ def register(event):
             item["childClass"] = klass
     put("people", item)
     event_log("registered", role=role, district=where["id"], phone=mask(phone))
-    return reply(200, {"ok": True, "to": mask(phone)})
+    return registered(role, phone, f"{pid}.{item['viewKey']}")
 
 
 ROUTES = {"GET /api/home": home, "GET /api/map": map_data, "GET /api/scorecard": scorecard, "GET /api/calls": calls,
-          "GET /api/calls/{id}": one_call, "POST /api/register": register}
+          "GET /api/calls/{id}": one_call, "GET /api/family/{key}": family, "POST /api/register": register}
 
 
 def handler(event, context):

@@ -1,8 +1,11 @@
 """Fixed Hindi scripts (used whenever the agent fails a check), keypad menus, and short replies."""
 CONFIDENCE = {"high": "भरोसा ज़्यादा है", "medium": "भरोसा ठीक-ठाक है", "low": "भरोसा कम है"}
+# The shelter board's own toll-free control room: https://delhishelterboard.in/main/?page_id=3346
+HELPLINE = "रैन बसेरे की मदद के लिए 1 4 4 6 1 पर मुफ़्त फ़ोन कर सकते हैं।"
 STOP = "ये कॉल बंद करने के लिए 9 दबाएँ।"
 MENU = {
     "dadi": "ठीक हैं तो 1 दबाएँ, दोबारा सुनने के लिए 2।",
+    "angithi": "समझ गए तो 1 दबाएँ, दोबारा सुनने के लिए 2।",
     "bed": "रास्ता दोबारा सुनने के लिए 1, अगला रैन बसेरा जानने के लिए 2 दबाएँ।",
     "helper": "आज रात एक चक्कर लगाएँगे तो 1 दबाएँ।",
     "grap": "दोबारा सुनने के लिए 1, सुबह 7 बजे याद दिलाने के लिए 2 दबाएँ।",
@@ -11,13 +14,14 @@ MENU = {
     "family": "",
 }
 REPLY = {
+    "warned": "धन्यवाद। अपना ख़याल रखिए। नमस्ते।",
     "fine": "बहुत अच्छा। अपना ख़याल रखिए, गरम कपड़े पहनिए। नमस्ते।",
     "thanks_round": "धन्यवाद। आपका नाम आज रात के लिए लिख लिया है। सुबह हम पूछेंगे कि कितने लोगों की मदद हुई। सुरक्षित रहिए।",
     "count_saved": "धन्यवाद। आपकी गिनती लिख ली है। नमस्ते।",
     "remind": "ठीक है, सुबह 7 बजे फिर फ़ोन करेंगे। नमस्ते।",
     "remind_failed": "माफ़ कीजिए, याद दिलाने वाला कॉल नहीं लग पाया। नमस्ते।",
     "stopped": "ठीक है, अब आपको सर्दी साथी से कॉल नहीं आएगी। नमस्ते।",
-    "no_more": "माफ़ कीजिए, आस-पास और कोई जगह अभी नहीं मिली।",
+    "no_more": f"माफ़ कीजिए, आस-पास और कोई जगह अभी नहीं मिली। {HELPLINE}",
     "bye": "धन्यवाद। नमस्ते।",
 }
 
@@ -54,10 +58,18 @@ def dadi(f):
     return " ".join(parts + [tip(s)])
 
 
+def angithi(f):
+    """Safety advice is never left to a model: carbon monoxide from a brazier in a closed room kills."""
+    w = f["snapshot"].get("weather") or {}
+    low = f"आज रात {f['snapshot']['district']} में तापमान {w['tonight_low_c']} डिग्री तक जा सकता है। " if w.get("tonight_low_c") is not None else ""
+    return (f"नमस्ते, सर्दी साथी से बोल रही हूँ। {low}बंद कमरे में अंगीठी का धुआँ जानलेवा होता है। अंगीठी जलाएँ तो खिड़की खुली रखिए, "
+            "और सोने से पहले उसे कमरे के बाहर रख दीजिए।")
+
+
 def bed(f, index=0):
     options = f["shelters"].get("shelters", [])
     if index >= len(options):
-        return "नमस्ते, सर्दी साथी से बोल रही हूँ। माफ़ कीजिए, अभी पास के किसी रैन बसेरे की पक्की जानकारी नहीं है।"
+        return "नमस्ते, सर्दी साथी से बोल रही हूँ। माफ़ कीजिए, अभी पास के किसी रैन बसेरे की पक्की जानकारी नहीं है। " + HELPLINE
     o = options[index]
     start = "नमस्ते, सर्दी साथी से बोल रही हूँ। आपके सबसे पास का" if index == 0 else "अगला"
     count = "पिछली रात की गिनती में" if o.get("count_is_from") == "last night" else "सबसे ताज़ा गिनती में"
@@ -103,5 +115,5 @@ def family(f):
             "हो सकता है फ़ोन दूर हो। कृपया एक बार उनका हाल पूछ लीजिए।")
 
 
-TEMPLATES = {"dadi": dadi, "bed": bed, "helper": helper, "grap": grap, "helper_count": helper_count, "family": family,
+TEMPLATES = {"dadi": dadi, "angithi": angithi, "bed": bed, "helper": helper, "grap": grap, "helper_count": helper_count, "family": family,
              "grap_reminder": lambda f: grap(f, "आज")}

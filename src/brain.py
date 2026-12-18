@@ -43,7 +43,7 @@ def person_view(person):
 def base_facts(call_type, person):
     """The same facts, read in code, for the fixed script."""
     f = {}
-    if call_type == "dadi":
+    if call_type in ("dadi", "angithi"):
         f["snapshot"] = facts.snapshot(person["district"])
     if call_type == "bed":
         f["shelters"] = facts.find_shelters(person["lat"], person["lng"], 3, person.get("group", "any"))

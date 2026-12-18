@@ -190,13 +190,15 @@ def gather(call, form):
         return save_count(call, pressed)
     if (kind, pressed) == ("dadi", "1"):
         return say_once(call, "fine")
+    if (kind, pressed) == ("angithi", "1"):
+        return say_once(call, "warned")
     if (kind, pressed) == ("helper", "1"):
         return take_round(call)
     if (kind, pressed) == ("grap", "2"):
         return remind(call)
     if (kind, pressed) == ("bed", "2"):
         return next_shelter(call)
-    if pressed == {"dadi": "2"}.get(kind, "1") and int(call.get("repeats", 0)) < 3:
+    if pressed == {"dadi": "2", "angithi": "2"}.get(kind, "1") and int(call.get("repeats", 0)) < 3:
         update_call(call, repeats=int(call.get("repeats", 0)) + 1)
         return xml(ask(call, call["s3Key"]))
     return say_once(call, "bye")
@@ -264,4 +266,5 @@ def status(call, form):
             client("lambda").invoke(FunctionName=os.environ["DIALLER_ARN"], InvocationType="Event",
                                     Payload=json.dumps({"personId": call["personId"], "callType": "family"}).encode())
             update_call(call, [step("second miss: calling the family")])
+            alert("Sardi Saathi: two morning calls were missed", f"Both calls to {call['to']} went unanswered. The family number is being called.")
     return {"statusCode": 204}

@@ -233,6 +233,34 @@ def summarise(rows):
             "free": sum(max(0, (r["capacity"] or 0) - r["days"][latest]["night"]) for r in told)}
 
 
+def week(rows, lows):
+    """Empty beds night by night, counted only over shelters that reported every night, so the nights can be compared."""
+    last = settled_night(rows)
+    dates = [d for d in sorted(rows[0]["days"]) if d <= last]
+    same = [r for r in rows if r["capacity"] and all(r["days"][d]["night"] is not None for d in dates)]
+    return [{"date": d, "free": sum(max(0, r["capacity"] - r["days"][d]["night"]) for r in same), "shelters": len(same), "low": lows.get(d)}
+            for d in dates] if same else []
+
+
+def night_lows(data):
+    """Each night's low (6 pm to 9 am), averaged over the 11 districts."""
+    out = {}
+    for date in sorted({t[:10] for t in data[0]["hourly"]["time"]}):
+        end = (datetime.fromisoformat(date) + timedelta(days=1)).date().isoformat()
+        spans = [window(p["hourly"], "temperature_2m", f"{date}T18:00", f"{end}T09:00") for p in data]
+        if all(len(s) == 15 for s in spans):
+            out[date] = round(statistics.fmean(min(s) for s in spans), 1)
+    return out
+
+
+def past_lows():
+    try:
+        return night_lows(fetch_json(f"{METEO}?{points()}&hourly=temperature_2m&timezone=Asia%2FKolkata&past_days=8&forecast_days=2"))
+    except Exception as err:  # the chart can wait; tonight's beds cannot
+        event_log("past_lows_failed", error=type(err).__name__)
+        return {}
+
+
 def geocode(text):
     res = client("geo-places").geocode(QueryText=f"{text}, Delhi, India", BiasPosition=[77.209, 28.6139], MaxResults=1,
                                        IntendedUse="Storage", Filter={"IncludeCountries": ["IND"]})
@@ -282,9 +310,9 @@ def publish_latest(rows=None):
     old = s3_json("derived/shelters_latest.json") or {}
     metas = {m["nsCode"]: m for m in shelter_metas()}
     if rows is None:
-        shelters, summary, fetched = old["shelters"], old["summary"], old["fetchedAt"]
+        shelters, summary, fetched, history = old["shelters"], old["summary"], old["fetchedAt"], old.get("history", [])
     else:
-        summary, fetched = summarise(rows), iso()
+        summary, fetched, history = summarise(rows), iso(), week(rows, past_lows())
         settled = summary["date"]
         shelters = [{"code": r["code"], "name": r["name"], "type": r["type"], "capacity": r["capacity"],
                      "nights": last_two_nights(r, settled)} for r in rows]
@@ -293,7 +321,7 @@ def publish_latest(rows=None):
         s.update({k: meta.get(k) for k in ("lat", "lng", "district", "purpose", "status")})
         if not believable(meta):
             s["lat"] = s["lng"] = None
-    s3_put("derived/shelters_latest.json", json.dumps({"fetchedAt": fetched, "sourceUrl": SHELTERS, "summary": summary,
+    s3_put("derived/shelters_latest.json", json.dumps({"fetchedAt": fetched, "sourceUrl": SHELTERS, "summary": summary, "history": history,
                                                        "shelters": shelters}, ensure_ascii=False))
     return summary
 

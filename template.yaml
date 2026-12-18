@@ -416,6 +416,7 @@ Resources:
         Variables:
           DIALLER_ARN: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-dialler
       Policies:
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt Alerts.TopicName}
         - DynamoDBReadPolicy: {TableName: !Ref People}
         - DynamoDBReadPolicy: {TableName: !Ref Snapshots}
         - DynamoDBReadPolicy: {TableName: !Ref Rounds}
@@ -458,6 +459,15 @@ Resources:
             ScheduleExpressionTimezone: Asia/Kolkata
             RetryPolicy: {MaximumRetryAttempts: 0}
             Input: '{"callType":"helper"}'
+        Angithi:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-angithi
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(0 21 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 0}
+            Input: '{"callType":"angithi"}'
         Grap:
           Type: ScheduleV2
           Properties:
@@ -616,6 +626,9 @@ Resources:
         OneCall:
           Type: HttpApi
           Properties: {ApiId: !Ref Api, Path: "/api/calls/{id}", Method: get}
+        Family:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/api/family/{key}", Method: get}
         Register:
           Type: HttpApi
           Properties: {ApiId: !Ref Api, Path: "/api/register", Method: post}

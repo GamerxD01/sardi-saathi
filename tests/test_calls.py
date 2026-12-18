@@ -234,3 +234,39 @@ def test_trial_refusal_of_extra_settings_falls_back_once(aws, monkeypatch):
         return type("R", (), {"__enter__": lambda s: s, "__exit__": lambda *a: None, "read": lambda s: b'{"sid":"CA9"}'})()
     monkeypatch.setattr(calls.urllib.request, "urlopen", urlopen)
     assert calls.twilio_call(PHONE, "c1") == "CA9" and len(sent) == 2 and "StatusCallbackEvent" not in sent[1]
+
+
+def test_angithi_call_goes_only_to_cold_districts(world, monkeypatch):
+    person("dadi")
+    assert dispatcher.handler({"callType": "angithi"})["called"] == 0
+    monkeypatch.setenv("COLD_MARK", "12")
+    assert dispatcher.handler({"callType": "angithi"})["called"] == 1
+    cid = live(world, "dadi")
+    cid = calls.dialler({"personId": "dadi", "callType": "angithi"})["callId"]
+    call = calls.find_call(cid)
+    assert "अंगीठी" in call["scriptHi"] and call["guardrail"] == "fixed"
+    post("/gather", cid, {"CallSid": "CA1", "Digits": "1"})
+    assert world["spoken"][-1] == scripts_hi.REPLY["warned"]
+
+
+def test_severe_day_is_named_from_real_readings(world):
+    assert dispatcher.severe_day() == []  # 18 December was poor, not severe
+    common.put("snapshots", {"districtDate": f"central#{common.day()}", "sourceTime": f"station#{common.iso()}", "fetchedAt": common.iso(), "aqi": 431})
+    assert dispatcher.severe_day() == ["Central: AQI 431"]
+
+
+def family_page(key):
+    return json.loads(api.handler({"routeKey": "GET /api/family/{key}", "pathParameters": {"key": key}}, None)["body"])["calls"]
+
+
+def test_family_page_opens_only_with_its_own_link(world):
+    key = json.loads(api.handler(form(), None)["body"])["familyKey"]
+    pid = key.split(".")[0]
+    calls.dialler({"personId": pid, "callType": "dadi"})
+    assert [c["callType"] for c in family_page(key)] == ["dadi"]
+    again = json.loads(api.handler(form(), None)["body"])["familyKey"]  # same reply shape, but a link that shows nothing
+    assert again != key and family_page(again) == [] and family_page(f"{pid}.wrong") == [] and family_page(pid) == []
+
+
+def test_no_bed_nearby_still_gives_the_helpline():
+    assert "1 4 4 6 1" in scripts_hi.bed({"shelters": {"shelters": []}})

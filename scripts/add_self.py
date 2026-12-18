@@ -21,6 +21,9 @@ for role in ("dadi", "bed", "helper", "grap"):
     item = {"personId": hmac.new(token.encode(), f"{role}:{phone}".encode(), hashlib.sha256).hexdigest()[:20], "role": role, "name": "Me",
             "phone": phone, "language": "hi", "district": where, "lat": Decimal(str(place["lat"])), "lng": Decimal(str(place["lng"])),
             "active": True, "consentAt": now, "consentBy": "self"}
+    if role == "dadi":
+        item["viewKey"] = hmac.new(token.encode(), f"view:{phone}".encode(), hashlib.sha256).hexdigest()[:24]
+        print(f"Family page: #/family/{item['personId']}.{item['viewKey']}", file=sys.stderr)
     if role == "bed":
         item["group"] = "any"
     if role == "grap":
