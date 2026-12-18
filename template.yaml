@@ -1,0 +1,695 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Sardi Saathi - reads Delhi's winter data and phones people in Hindi.
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: E-mail for reader failures and refused calls
+  ColdMark:
+    Type: Number
+    Default: 8
+    Description: Bed and helper calls go out when the coldest district's low tonight is at or below this (deg C)
+  FogMarkM:
+    Type: Number
+    Default: 500
+    Description: ...or when forecast visibility tonight is below this (metres)
+
+Globals:
+  Function:
+    Runtime: python3.12
+    CodeUri: src/
+    MemorySize: 256
+    Timeout: 60
+    Environment:
+      Variables:
+        PEOPLE_TABLE: !Ref People
+        SNAPSHOTS_TABLE: !Ref Snapshots
+        SHELTERS_TABLE: !Ref Shelters
+        GRAPLOG_TABLE: !Ref GrapLog
+        CALLS_TABLE: !Ref Calls
+        ROUNDS_TABLE: !Ref Rounds
+        BUCKET: !Ref Bucket
+        ALERT_TOPIC: !Ref Alerts
+        MODEL_ID: global.amazon.nova-2-lite-v1:0
+        COLD_MARK: !Ref ColdMark
+        FOG_MARK_M: !Ref FogMarkM
+        SCHEDULE_GROUP: !Ref OneOffs
+  HttpApi:
+    CorsConfiguration:
+      AllowOrigins: ["*"]
+      AllowMethods: [GET, POST]
+      AllowHeaders: [content-type]
+    DefaultRouteSettings:
+      ThrottlingBurstLimit: 20
+      ThrottlingRateLimit: 10
+
+Resources:
+  # ---------- storage ----------
+  # DynamoDB encrypts every table at rest with an AWS-owned key at no cost.
+  People:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: personId, AttributeType: S}
+      KeySchema:
+        - {AttributeName: personId, KeyType: HASH}
+
+  Snapshots:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: districtDate, AttributeType: S}
+        - {AttributeName: sourceTime, AttributeType: S}
+      KeySchema:
+        - {AttributeName: districtDate, KeyType: HASH}
+        - {AttributeName: sourceTime, KeyType: RANGE}
+
+  Shelters:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: nsCode, AttributeType: S}
+        - {AttributeName: date, AttributeType: S}
+      KeySchema:
+        - {AttributeName: nsCode, KeyType: HASH}
+        - {AttributeName: date, KeyType: RANGE}
+
+  GrapLog:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: date, AttributeType: S}
+      KeySchema:
+        - {AttributeName: date, KeyType: HASH}
+
+  Calls:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: personId, AttributeType: S}
+        - {AttributeName: startedAt, AttributeType: S}
+        - {AttributeName: callId, AttributeType: S}
+        - {AttributeName: day, AttributeType: S}
+      KeySchema:
+        - {AttributeName: personId, KeyType: HASH}
+        - {AttributeName: startedAt, KeyType: RANGE}
+      GlobalSecondaryIndexes:
+        - IndexName: byCallId
+          Projection: {ProjectionType: ALL}
+          KeySchema:
+            - {AttributeName: callId, KeyType: HASH}
+        - IndexName: byDay
+          Projection: {ProjectionType: ALL}
+          KeySchema:
+            - {AttributeName: day, KeyType: HASH}
+            - {AttributeName: startedAt, KeyType: RANGE}
+
+  Rounds:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: dateDistrict, AttributeType: S}
+        - {AttributeName: helperId, AttributeType: S}
+      KeySchema:
+        - {AttributeName: dateDistrict, KeyType: HASH}
+        - {AttributeName: helperId, KeyType: RANGE}
+
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}
+      LifecycleConfiguration:
+        Rules:
+          - {Id: audio-2-days, Prefix: audio/, Status: Enabled, ExpirationInDays: 2}
+          - {Id: raw-14-days, Prefix: raw/, Status: Enabled, ExpirationInDays: 14}
+
+  Alerts:
+    Type: AWS::SNS::Topic
+    Properties:
+      Subscription:
+        - {Protocol: email, Endpoint: !Ref AlertEmail}
+
+  OneOffs:
+    Type: AWS::Scheduler::ScheduleGroup
+    Properties:
+      Name: !Sub ${AWS::StackName}-one-off
+
+  Daily:
+    Type: AWS::Scheduler::ScheduleGroup
+    Properties:
+      Name: !Sub ${AWS::StackName}-daily
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - {Effect: Allow, Principal: {Service: scheduler.amazonaws.com}, Action: "sts:AssumeRole"}
+      Policies:
+        - PolicyName: start-one-call
+          PolicyDocument:
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-dialler
+
+  StrandsLayer:
+    Type: AWS::Serverless::LayerVersion
+    Metadata: {BuildMethod: python3.12}
+    Properties:
+      ContentUri: layers/strands/
+      CompatibleRuntimes: [python3.12]
+      RetentionPolicy: Delete
+
+  Api:
+    Type: AWS::Serverless::HttpApi
+
+  # ---------- readers ----------
+  ReaderWeather:
+    Type: AWS::Serverless::Function
+    DependsOn: ReaderWeatherLogs
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-reader-weather
+      Handler: readers.weather
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref Snapshots}
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt Alerts.TopicName}
+      Events:
+        WeatherMorning:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-weathermorning
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(0 6 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 2}
+        WeatherEvening:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-weatherevening
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(30 17 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 2}
+  ReaderWeatherLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-reader-weather", RetentionInDays: 3}
+
+  ReaderAir:
+    Type: AWS::Serverless::Function
+    DependsOn: ReaderAirLogs
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-reader-air
+      Handler: readers.air
+      Timeout: 300
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref Snapshots}
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt Alerts.TopicName}
+        - Statement:
+            - {Effect: Allow, Action: "ssm:GetParameter", Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/sardi/*"}
+      Events:
+        AirMorning:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-airmorning
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(0 6 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 2}
+        AirEvening:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-airevening
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(30 17 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 2}
+  ReaderAirLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-reader-air", RetentionInDays: 3}
+
+  ReaderShelters:
+    Type: AWS::Serverless::Function
+    DependsOn: ReaderSheltersLogs
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-reader-shelters
+      Handler: readers.shelters
+      Timeout: 900
+      MemorySize: 1024
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref Shelters}
+        - DynamoDBCrudPolicy: {TableName: !Ref Rounds}
+        - S3CrudPolicy: {BucketName: !Ref Bucket}
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt Alerts.TopicName}
+        - Statement:
+            - {Effect: Allow, Action: "geo-places:Geocode", Resource: "*"}
+      Events:
+        SheltersLateMorning:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-shelterslatemorning
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(0 11 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 2}
+        SheltersMorning:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-sheltersmorning
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(5 6 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 2}
+        SheltersEvening:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-sheltersevening
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(30 17 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 2}
+  ReaderSheltersLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-reader-shelters", RetentionInDays: 3}
+
+  ReaderGrapStage:
+    Type: AWS::Serverless::Function
+    DependsOn: ReaderGrapStageLogs
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-reader-grap-stage
+      Handler: readers.grap_stage
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref GrapLog}
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt Alerts.TopicName}
+        - Statement:
+            - Effect: Allow
+              Action: ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
+              Resource:
+                - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.amazon.nova-2-lite-v1:0
+                - arn:aws:bedrock:*::foundation-model/amazon.nova-2-lite-v1:0
+                - arn:aws:bedrock:::foundation-model/amazon.nova-2-lite-v1:0
+      Events:
+        StageMorning:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-stagemorning
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(0 6 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 2}
+        StageEvening:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-stageevening
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(30 17 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 2}
+        StageBeforeScore:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-stagebeforescore
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(20 19 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 2}
+        StageLate:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-stagelate
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(50 23 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 2}
+  ReaderGrapStageLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-reader-grap-stage", RetentionInDays: 3}
+
+  # ---------- GRAP forecast and its score ----------
+  GrapForecast:
+    Type: AWS::Serverless::Function
+    DependsOn: GrapForecastLogs
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-grap-forecast
+      Handler: grap.forecast
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref GrapLog}
+        - DynamoDBReadPolicy: {TableName: !Ref Snapshots}
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt Alerts.TopicName}
+      Events:
+        ForecastEvening:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-forecastevening
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(45 19 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 2}
+  GrapForecastLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-grap-forecast", RetentionInDays: 3}
+
+  GrapScore:
+    Type: AWS::Serverless::Function
+    DependsOn: GrapScoreLogs
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-grap-score
+      Handler: grap.score
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref GrapLog}
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt Alerts.TopicName}
+      Events:
+        ScoreEvening:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-scoreevening
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(30 19 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 2}
+  GrapScoreLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-grap-score", RetentionInDays: 3}
+
+  # ---------- agent and calls ----------
+  Brain:
+    Type: AWS::Serverless::Function
+    DependsOn: BrainLogs
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-brain
+      Handler: brain.handler
+      Layers: [!Ref StrandsLayer]
+      MemorySize: 1024
+      Timeout: 90
+      Policies:
+        - DynamoDBReadPolicy: {TableName: !Ref People}
+        - DynamoDBReadPolicy: {TableName: !Ref Snapshots}
+        - DynamoDBReadPolicy: {TableName: !Ref GrapLog}
+        - S3ReadPolicy: {BucketName: !Ref Bucket}
+        - Statement:
+            - Effect: Allow
+              Action: ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
+              Resource:
+                - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/global.amazon.nova-2-lite-v1:0
+                - arn:aws:bedrock:*::foundation-model/amazon.nova-2-lite-v1:0
+                - arn:aws:bedrock:::foundation-model/amazon.nova-2-lite-v1:0
+        - Statement:
+            - {Effect: Allow, Action: "geo-routes:CalculateRoutes", Resource: "*"}
+  BrainLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-brain", RetentionInDays: 3}
+
+  Dispatcher:
+    Type: AWS::Serverless::Function
+    DependsOn: DispatcherLogs
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-dispatcher
+      Handler: dispatcher.handler
+      Environment:
+        Variables:
+          DIALLER_ARN: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-dialler
+      Policies:
+        - DynamoDBReadPolicy: {TableName: !Ref People}
+        - DynamoDBReadPolicy: {TableName: !Ref Snapshots}
+        - DynamoDBReadPolicy: {TableName: !Ref Rounds}
+        - Statement:
+            - {Effect: Allow, Action: "lambda:InvokeFunction", Resource: !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-dialler"}
+      Events:
+        Dadi:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-dadi
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(0 7 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 0}
+            Input: '{"callType":"dadi"}'
+        HelperCount:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-helpercount
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(15 7 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 0}
+            Input: '{"callType":"helper_count"}'
+        Bed:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-bed
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(0 18 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 0}
+            Input: '{"callType":"bed"}'
+        Helper:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-helper
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(0 19 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 0}
+            Input: '{"callType":"helper"}'
+        Grap:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub ${AWS::StackName}-grap
+            GroupName: !Ref Daily
+            ScheduleExpression: cron(0 20 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy: {MaximumRetryAttempts: 0}
+            Input: '{"callType":"grap"}'
+  DispatcherLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-dispatcher", RetentionInDays: 3}
+
+  Dialler:
+    Type: AWS::Serverless::Function
+    DependsOn: DiallerLogs
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-dialler
+      Handler: calls.dialler
+      Timeout: 150
+      EventInvokeConfig: {MaximumRetryAttempts: 0}  # a retry would ring someone twice
+      Environment:
+        Variables:
+          BRAIN_FUNCTION: !Sub ${AWS::StackName}-brain
+          PUBLIC_URL: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com
+      Policies:
+        - DynamoDBReadPolicy: {TableName: !Ref People}
+        - DynamoDBCrudPolicy: {TableName: !Ref Calls}
+        - S3CrudPolicy: {BucketName: !Ref Bucket}
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt Alerts.TopicName}
+        - Statement:
+            - {Effect: Allow, Action: "ssm:GetParameter", Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/sardi/*"}
+        - Statement:
+            - {Effect: Allow, Action: "polly:SynthesizeSpeech", Resource: "*"}
+        - Statement:
+            - {Effect: Allow, Action: "lambda:InvokeFunction", Resource: !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-brain"}
+  DiallerLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-dialler", RetentionInDays: 3}
+
+  TwilioTwiml:
+    Type: AWS::Serverless::Function
+    DependsOn: TwilioTwimlLogs
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-twilio-twiml
+      Handler: calls.twiml
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref Calls}
+        - S3ReadPolicy: {BucketName: !Ref Bucket}
+        - Statement:
+            - {Effect: Allow, Action: "ssm:GetParameter", Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/sardi/*"}
+      Events:
+        Post:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/twiml", Method: post}
+  TwilioTwimlLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-twilio-twiml", RetentionInDays: 3}
+
+  TwilioGather:
+    Type: AWS::Serverless::Function
+    DependsOn: TwilioGatherLogs
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-twilio-gather
+      Handler: calls.gather
+      Environment:
+        Variables:
+          DIALLER_ARN: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-dialler
+          SCHEDULER_ROLE_ARN: !GetAtt SchedulerRole.Arn
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref Calls}
+        - DynamoDBCrudPolicy: {TableName: !Ref People}
+        - DynamoDBCrudPolicy: {TableName: !Ref Rounds}
+        - S3CrudPolicy: {BucketName: !Ref Bucket}
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt Alerts.TopicName}
+        - Statement:
+            - {Effect: Allow, Action: "ssm:GetParameter", Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/sardi/*"}
+        - Statement:
+            - {Effect: Allow, Action: "polly:SynthesizeSpeech", Resource: "*"}
+        - Statement:
+            - {Effect: Allow, Action: "scheduler:CreateSchedule", Resource: !Sub "arn:aws:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/${AWS::StackName}-one-off/*"}
+        - Statement:
+            - {Effect: Allow, Action: "iam:PassRole", Resource: !GetAtt SchedulerRole.Arn}
+      Events:
+        Post:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/gather", Method: post}
+  TwilioGatherLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-twilio-gather", RetentionInDays: 3}
+
+  TwilioStatus:
+    Type: AWS::Serverless::Function
+    DependsOn: TwilioStatusLogs
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-twilio-status
+      Handler: calls.status
+      Environment:
+        Variables:
+          DIALLER_ARN: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-dialler
+          SCHEDULER_ROLE_ARN: !GetAtt SchedulerRole.Arn
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref Calls}
+        - DynamoDBReadPolicy: {TableName: !Ref People}
+        - Statement:
+            - {Effect: Allow, Action: "ssm:GetParameter", Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/sardi/*"}
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt Alerts.TopicName}
+        - Statement:
+            - {Effect: Allow, Action: "lambda:InvokeFunction", Resource: !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-dialler"}
+        - Statement:
+            - {Effect: Allow, Action: "scheduler:CreateSchedule", Resource: !Sub "arn:aws:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/${AWS::StackName}-one-off/*"}
+        - Statement:
+            - {Effect: Allow, Action: "iam:PassRole", Resource: !GetAtt SchedulerRole.Arn}
+      Events:
+        Post:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/status", Method: post}
+  TwilioStatusLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-twilio-status", RetentionInDays: 3}
+
+  # ---------- site and demo controls ----------
+  SiteApi:
+    Type: AWS::Serverless::Function
+    DependsOn: SiteApiLogs
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-api
+      Handler: api.handler
+      MemorySize: 512
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref People}
+        - DynamoDBReadPolicy: {TableName: !Ref Snapshots}
+        - DynamoDBReadPolicy: {TableName: !Ref GrapLog}
+        - DynamoDBReadPolicy: {TableName: !Ref Calls}
+        - DynamoDBReadPolicy: {TableName: !Ref Rounds}
+        - S3ReadPolicy: {BucketName: !Ref Bucket}
+        - Statement:
+            - {Effect: Allow, Action: "ssm:GetParameter", Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/sardi/*"}
+        - Statement:
+            - {Effect: Allow, Action: "geo-places:Geocode", Resource: "*"}
+      Events:
+        Home:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/api/home", Method: get}
+        Map:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/api/map", Method: get}
+        Score:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/api/scorecard", Method: get}
+        Calls:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/api/calls", Method: get}
+        OneCall:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/api/calls/{id}", Method: get}
+        Register:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/api/register", Method: post}
+  SiteApiLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-api", RetentionInDays: 3}
+
+  Admin:
+    Type: AWS::Serverless::Function
+    DependsOn: AdminLogs
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-admin
+      Handler: api.admin
+      Environment:
+        Variables:
+          DIALLER_ARN: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-dialler
+          READERS: !Sub ${AWS::StackName}-reader-weather,${AWS::StackName}-reader-air,${AWS::StackName}-reader-shelters,${AWS::StackName}-reader-grap-stage
+      Policies:
+        - DynamoDBReadPolicy: {TableName: !Ref People}
+        - DynamoDBReadPolicy: {TableName: !Ref Calls}
+        - DynamoDBCrudPolicy: {TableName: !Ref GrapLog}
+        - Statement:
+            - {Effect: Allow, Action: "ssm:GetParameter", Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/sardi/*"}
+        - Statement:
+            - {Effect: Allow, Action: "ssm:PutParameter", Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/sardi/dry_run"}
+        - Statement:
+            - {Effect: Allow, Action: "lambda:InvokeFunction", Resource: !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-dialler"}
+        - Statement:
+            - {Effect: Allow, Action: "lambda:InvokeFunction", Resource: !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-reader-*"}
+      Events:
+        People:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/admin/people", Method: get}
+        CallNow:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/admin/call-now", Method: post}
+        RunReaders:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/admin/run-readers", Method: post}
+        DryRun:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/admin/dry-run", Method: post}
+        Stage:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/admin/grap-stage", Method: post}
+        Trace:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Path: "/admin/trace/{id}", Method: get}
+  AdminLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-admin", RetentionInDays: 3}
+
+  Site:
+    Type: AWS::Amplify::App
+    Properties:
+      Name: !Sub ${AWS::StackName}-site
+      Platform: WEB
+
+  SiteBranch:
+    Type: AWS::Amplify::Branch
+    Properties: {AppId: !GetAtt Site.AppId, BranchName: main, Stage: PRODUCTION}
+
+  MapKey:
+    Type: AWS::Location::APIKey
+    Properties:
+      KeyName: !Sub ${AWS::StackName}-map
+      NoExpiry: true
+      ForceDelete: true
+      Restrictions:
+        AllowActions: ["geo-maps:GetTile"]
+        AllowResources: [!Sub "arn:aws:geo-maps:${AWS::Region}::provider/default"]
+        AllowReferers: [!Sub "https://main.${Site.DefaultDomain}/*", "http://localhost:5173/*"]
+
+Outputs:
+  ApiUrl: {Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com"}
+  SiteUrl: {Value: !Sub "https://main.${Site.DefaultDomain}"}
+  SiteAppId: {Value: !GetAtt Site.AppId}
+  MapKeyName: {Value: !Ref MapKey}
+  BucketName: {Value: !Ref Bucket}

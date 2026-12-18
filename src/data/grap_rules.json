@@ -1,0 +1,24 @@
+{
+  "source": "CAQM, Graded Response Action Plan for NCR, revision 29.09.2026",
+  "sourceUrl": "https://caqm.nic.in/FileUploadDomain/WebsiteDocument/GRAP/GRAP%20Schedule/01fcdebf-83e1-4cfe-bc0c-d0b1470a4d4e.pdf",
+  "changesUrl": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2316597",
+  "readOn": "2026-12-18",
+  "cumulative": true,
+  "stages": {
+    "1": {"aqi": [201, 300], "name": "Poor", "car": null, "school": null,
+          "other": "Dust control, no open burning, limits on diesel generators."},
+    "2": {"aqi": [301, 400], "name": "Very Poor", "car": null, "school": null,
+          "other": "Higher parking fees; people are asked to use public transport."},
+    "3": {"aqi": [401, 450], "name": "Severe",
+          "car": {"petrolMaxBs": 3, "dieselMaxBs": 4,
+                  "areas": ["Delhi", "Gurugram", "Faridabad", "Sonipat", "Ghaziabad", "Gautam Budh Nagar"],
+                  "text": "Strict restrictions on BS-III petrol and BS-IV diesel (or older) four-wheelers. Adapted vehicles of persons with disabilities are exempt.",
+                  "clause": "Stage III, action 4"},
+          "school": {"classes": ["1", "2", "3", "4", "5"], "text": "Classes up to V run in hybrid mode; families may choose online where available.",
+                     "clause": "Stage III, action 8"}},
+    "4": {"aqi": [451, null], "name": "Severe +", "car": null,
+          "school": {"classes": ["6", "7", "8", "9", "11"], "text": "Classes VI to IX and XI also run in hybrid mode.",
+                     "clause": "Stage IV, action 4"},
+          "other": "State governments may consider odd-even and closing colleges.", "otherClause": "Stage IV, action 5"}
+  }
+}

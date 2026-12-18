@@ -1,0 +1,82 @@
+import re
+
+import pytest
+from conftest import fixture, fixture_json
+
+import readers
+
+
+def test_shelter_report_matches_the_boards_own_totals():
+    rows = readers.parse_report(fixture("shelter_report_2026-12-18.html"))
+    s = readers.summarise(rows)
+    assert len(rows) == 383 and sum(r["capacity"] for r in rows) == 20900
+    assert (s["date"], s["reporting"], s["night"]) == ("2026-12-17", 284, 6856)  # the page's own summary row
+    assert s["capacity"] == 17714 and s["free"] == 11181
+
+
+def test_missing_night_stays_missing():
+    rows = {r["code"]: r for r in readers.parse_report(fixture("shelter_report_2026-12-18.html"))}
+    assert rows["789"]["days"]["2026-12-17"]["night"] is None
+
+
+def test_layout_change_is_loud():
+    with pytest.raises(StopIteration):
+        readers.parse_report("<table><tr><td>hello</td></tr></table>")
+
+
+def test_swapped_coordinates_are_put_right():
+    d = readers.parse_detail(fixture("shelter_detail_2_2026-12-18.html"))
+    assert (round(d["lat"], 3), round(d["lng"], 3)) == (28.670, 77.201)
+    assert d["district"] == "central" and d["purpose"] == "General"
+
+
+def test_shelter_without_a_position():
+    d = readers.parse_detail(fixture("shelter_detail_197_2026-12-18.html"))
+    assert d["lat"] is None and d["purpose"] == "Families" and d["district"] == "east"
+
+
+def test_staff_numbers_never_reach_storage():
+    phone = "98" + "1" * 8
+    html = f"<table><tr><th>Name</th><th>Contact No.</th></tr><tr><td>A</td><td>{phone}</td></tr></table><p>{phone}</p>"
+    assert phone not in readers.strip_contacts(html)
+
+
+@pytest.mark.parametrize("title,want", [
+    ("CAQM Revokes GRAP III in Delhi-NCR, Moves to GRAP II as AQI improves", 2),
+    ("CAQM invokes Stage-III of GRAP in Delhi-NCR with immediate effect as AQI worsens", 3),
+    ("CAQM revokes GRAP Stage-I across Delhi-NCR as AQI improves to 'Moderate'", 0),
+    ("CAQM Revokes Stage IV of GRAP in Delhi-NCR as Air Quality Shows Improvement", 3),
+    ("CAQM Approves Revised GRAP Schedule; Tightens Measures for Vehicles, Dust and Pollution Control", None),
+    ("CAQM's 145th Enforcement Task Force Meeting Reviews Compliance Status and Enforcement Actions Across NCR", None),
+    ("Cabinet approves Stage II of a metro line", None)])
+def test_real_release_titles(title, want):
+    assert readers.parse_title(title) == want
+
+
+def test_release_list_is_read():
+    found = readers.releases(fixture("pib_releases_2026-12-18.html"))
+    assert len(found) > 20 and all(r["prid"] > 2_000_000 and r["title"] for r in found)
+
+
+def test_weather_from_real_recording():
+    v = readers.weather_values(fixture_json("open_meteo_weather_2026-12-18.json")[0], "2026-12-18")
+    assert v["todayLow"] == 9.3 and v["tonightLow"] is not None and v["tonightVisibilityM"] > 0
+
+
+def test_stage_kept_when_nothing_new(loaded):
+    s = readers.current_stage()
+    assert s["stage"] == 2 and s["since"] == "2026-11-17" and s["checkedAt"].startswith("2026-12-18T23:40")
+
+
+def test_disagreement_between_rule_and_nova_changes_nothing(loaded, monkeypatch):
+    monkeypatch.setattr(readers, "releases", lambda html: [{"prid": 9999999, "title": "CAQM invokes Stage-III of GRAP", "url": "https://x"}])
+    monkeypatch.setattr(readers, "nova_reads", lambda t: 4)
+    assert readers.grap_stage()["stage"] == 2
+    monkeypatch.setattr(readers, "nova_reads", lambda t: 3)
+    assert readers.grap_stage()["stage"] == 3
+
+
+def test_raw_copy_has_no_phone_numbers(loaded):
+    from common import client
+    body = client("s3").get_object(Bucket="test-bucket", Key="raw/shelters/2026-12-18.html")["Body"].read().decode()
+    assert not re.search(r"(?<!\d)[6-9]\d{9}(?!\d)", body)

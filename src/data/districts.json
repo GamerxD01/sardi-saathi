@@ -1,0 +1,13 @@
+[
+ {"id":"central","name":"Central","nameHi":"मध्य दिल्ली","anchor":"Daryaganj","lat":28.6448,"lng":77.2410},
+ {"id":"east","name":"East","nameHi":"पूर्वी दिल्ली","anchor":"Preet Vihar","lat":28.6415,"lng":77.2952},
+ {"id":"new-delhi","name":"New Delhi","nameHi":"नई दिल्ली","anchor":"Connaught Place","lat":28.6315,"lng":77.2167},
+ {"id":"north","name":"North","nameHi":"उत्तरी दिल्ली","anchor":"Civil Lines","lat":28.6814,"lng":77.2226},
+ {"id":"north-east","name":"North East","nameHi":"उत्तर पूर्वी दिल्ली","anchor":"Nand Nagri","lat":28.6967,"lng":77.3030},
+ {"id":"north-west","name":"North West","nameHi":"उत्तर पश्चिमी दिल्ली","anchor":"Rohini","lat":28.7383,"lng":77.0822},
+ {"id":"shahdara","name":"Shahdara","nameHi":"शाहदरा","anchor":"Shahdara","lat":28.6735,"lng":77.2893},
+ {"id":"south","name":"South","nameHi":"दक्षिणी दिल्ली","anchor":"Saket","lat":28.5244,"lng":77.2066},
+ {"id":"south-east","name":"South East","nameHi":"दक्षिण पूर्वी दिल्ली","anchor":"Kalkaji","lat":28.5494,"lng":77.2601},
+ {"id":"south-west","name":"South West","nameHi":"दक्षिण पश्चिमी दिल्ली","anchor":"Dwarka","lat":28.5823,"lng":77.0500},
+ {"id":"west","name":"West","nameHi":"पश्चिमी दिल्ली","anchor":"Rajouri Garden","lat":28.6469,"lng":77.1200}
+]

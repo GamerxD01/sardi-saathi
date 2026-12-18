@@ -1,0 +1,6 @@
+-r src/requirements.txt
+-r layers/strands/requirements.txt
+boto3
+moto[dynamodb,s3,sns,ssm]
+pytest
+ruff

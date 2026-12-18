@@ -1,0 +1,209 @@
+import base64
+import hashlib
+import hmac
+import json
+import re
+from urllib.parse import urlencode
+
+import pytest
+
+import api
+import brain
+import calls
+import common
+import dispatcher
+import facts
+import scripts_hi
+
+PHONE = "+91" + "9" * 9 + "1"  # built here so that no number-like string sits in the repo
+FAMILY = "+91" + "9" * 9 + "2"
+TOKEN = "twilio-test-token"
+
+
+@pytest.fixture
+def world(loaded, monkeypatch):
+    """Real recorded data, real code; only Polly, Bedrock, Twilio and Lambda-to-Lambda are stand-ins."""
+    monkeypatch.setattr(facts, "route_km", lambda a, b: None)
+    loaded.load_details.__globals__["time"].sleep = lambda s: None
+    ssm = common.client("ssm")
+    for k, v in {"twilio_token": TOKEN, "twilio_sid": "AC1", "twilio_number": "+10000000000", "admin_token": "admin", "allowed_numbers": PHONE}.items():
+        ssm.put_parameter(Name=f"/sardi/{k}", Value=v, Type="SecureString")
+    latest = common.s3_json("derived/shelters_latest.json")
+    for i, s in enumerate(latest["shelters"][:40]):  # positions for a few shelters, spread around Daryaganj
+        common.put("shelters", {"nsCode": s["code"], "date": "META", "lat": 28.6448 + i / 900, "lng": 77.241, "district": "central", "purpose": "General"})
+    loaded.publish_latest()
+    log = {"invoked": [], "once": [], "dialled": [], "spoken": []}
+
+    class Lambda:
+        def invoke(self, FunctionName, Payload, InvocationType=None):
+            body = json.loads(Payload)
+            if FunctionName == "brain":
+                out = brain.handler(body, None)
+                return {"Payload": type("P", (), {"read": lambda self: json.dumps(out).encode()})()}
+            log["invoked"].append((FunctionName, body))
+
+    real = common.client
+    fake = lambda name: Lambda() if name == "lambda" else real(name)
+    for m in (calls, dispatcher, api):
+        monkeypatch.setattr(m, "client", fake)
+    monkeypatch.setattr(calls, "speak", lambda text, key: log["spoken"].append(text) or key)
+    monkeypatch.setattr(calls, "once", lambda at, payload, name: log["once"].append((at, payload)))
+    monkeypatch.setattr(calls, "twilio_call", lambda to, cid: log["dialled"].append(to) or "CA1")
+    monkeypatch.setattr(brain, "ask_agent", lambda *a: (_ for _ in ()).throw(TimeoutError("Bedrock timed out")))
+    return log
+
+
+def person(role, **kw):
+    common.put("people", {"personId": role, "role": role, "name": "Asha", "phone": PHONE, "district": "central", "lat": 28.645, "lng": 77.241,
+                          "active": True, "familyPhone": FAMILY, **kw})
+
+
+def post(path, call_id, form, token=TOKEN):
+    url = f"https://api.example.com{path}?callId={call_id}"
+    sig = base64.b64encode(hmac.new(token.encode(), (url + "".join(k + form[k] for k in sorted(form))).encode(), hashlib.sha1).digest()).decode()
+    event = {"rawPath": path, "rawQueryString": f"callId={call_id}", "queryStringParameters": {"callId": call_id}, "body": urlencode(form),
+             "headers": {"x-twilio-signature": sig}, "requestContext": {"domainName": "api.example.com"}}
+    return {"/twiml": calls.twiml, "/gather": calls.gather, "/status": calls.status}[path](event, None)
+
+
+@pytest.mark.parametrize("role", ["dadi", "bed", "helper", "grap"])
+def test_dry_run_writes_a_full_trace_and_rings_nobody(world, role):
+    person(role, vehicle={"fuel": "diesel", "bsNorm": 4}, childClass="4")
+    out = calls.dialler({"personId": role, "callType": role})
+    assert out["status"] == "dry-run" and out["guardrail"] == "fallback" and world["dialled"] == []
+    call = calls.find_call(out["callId"])
+    steps = [s["step"] for s in call["trace"]]
+    assert steps[0] == "call started" and "guardrail" in steps and steps[-1] == "dry run: no call placed"
+    assert PHONE not in json.dumps(call) and "Asha" not in json.dumps(call)
+    assert "9 दबाएँ" in call["scriptHi"]
+
+
+def test_dry_run_is_the_default(world):
+    assert common.dry_run() is True
+
+
+def test_number_outside_the_allowlist_is_refused(world):
+    common.client("ssm").put_parameter(Name="/sardi/dry_run", Value="false", Type="String")
+    person("dadi", phone=FAMILY)
+    assert "allowlist" in calls.dialler({"personId": "dadi", "callType": "dadi"})["refused"] and world["dialled"] == []
+
+
+def live(world, role, **kw):
+    common.client("ssm").put_parameter(Name="/sardi/dry_run", Value="false", Type="String", Overwrite=True)
+    common._params.clear()
+    person(role, **kw)
+    return calls.dialler({"personId": role, "callType": role})["callId"]
+
+
+def test_unsigned_webhooks_are_rejected(world):
+    cid = live(world, "dadi")
+    for path in ("/twiml", "/gather", "/status"):
+        assert post(path, cid, {"CallSid": "CA1"}, token="wrong")["statusCode"] == 403
+
+
+def test_dadi_missed_twice_rings_the_family(world):
+    cid = live(world, "dadi")
+    post("/status", cid, {"CallSid": "CA1", "CallStatus": "no-answer"})
+    post("/status", cid, {"CallSid": "CA1", "CallStatus": "no-answer"})  # a duplicate event must not schedule twice
+    assert [p for _, p in world["once"]] == [{"personId": "dadi", "callType": "dadi", "attempt": 2}]
+    second = calls.dialler({"personId": "dadi", "callType": "dadi", "attempt": 2})["callId"]
+    post("/status", second, {"CallSid": "CA1", "CallStatus": "busy"})
+    assert world["invoked"][-1][1] == {"personId": "dadi", "callType": "family"}
+
+
+def test_keys(world):
+    cid = live(world, "bed")
+    body = post("/twiml", cid, {"CallSid": "CA1"})["body"]
+    assert 'numDigits="1"' in body and "<Play>" in body and "&amp;" in body
+    first = calls.find_call(cid)["options"]
+    post("/gather", cid, {"CallSid": "CA1", "Digits": "2"})
+    assert first[1]["name"] in world["spoken"][-1]
+    post("/gather", cid, {"CallSid": "CA1", "Digits": "9"})
+    assert common.get("people", {"personId": "bed"})["active"] is False
+    assert "refused" in calls.dialler({"personId": "bed", "callType": "bed"})
+
+
+def test_round_then_count(world):
+    cid = live(world, "helper")
+    post("/gather", cid, {"CallSid": "CA1", "Digits": "1"})
+    r = common.query("rounds", "dateDistrict", "2026-12-18#central")[0]
+    assert r["helperId"] == "helper"
+    common.put("rounds", {**r, "dateDistrict": "2026-12-17#central"})
+    assert dispatcher.handler({"callType": "helper_count"})["called"] == 1
+    count = calls.dialler({"personId": "helper", "callType": "helper_count"})["callId"]
+    assert 'numDigits="2"' in post("/twiml", count, {"CallSid": "CA1"})["body"]
+    post("/gather", count, {"CallSid": "CA1", "Digits": "09"})
+    assert common.query("rounds", "dateDistrict", "2026-12-17#central")[0]["countReported"] == 9
+    assert common.get("people", {"personId": "helper"})["active"] is True
+
+
+def test_grap_reminder_is_for_the_next_seven_am(world, monkeypatch, captured_now):
+    monkeypatch.setattr(calls, "now", lambda: captured_now)
+    cid = live(world, "grap")
+    post("/gather", cid, {"CallSid": "CA1", "Digits": "2"})
+    at, payload = world["once"][0]
+    assert at.isoformat() == "2026-12-19T07:00:00+05:30" and payload["callType"] == "grap_reminder"
+
+
+def test_bed_calls_wait_for_a_cold_night(world, monkeypatch):
+    person("bed")
+    assert dispatcher.handler({"callType": "bed"})["reason"] == "not a cold night"
+    monkeypatch.setenv("COLD_MARK", "12")
+    assert dispatcher.handler({"callType": "bed"})["called"] == 1
+
+
+def test_agent_script_is_used_when_every_number_checks_out(world, monkeypatch):
+    person("grap")
+    g = facts.grap_forecast()
+    text = f"नमस्ते, सर्दी साथी से बोल रही हूँ। कल दिल्ली में ग्रैप का स्टेज {g['stage']} रहने की संभावना है।"
+    monkeypatch.setattr(brain, "ask_agent", lambda *a: ({"script_hi": text, "facts_used": [{"value": g["stage"]}]}, [g]))
+    assert brain.handler({"personId": "grap", "callType": "grap"}, None)["guardrail"] == "passed"
+    monkeypatch.setattr(brain, "ask_agent", lambda *a: ({"script_hi": text + " एक्यूआई 412 होगा।", "facts_used": [{"value": 412}]}, [g]))
+    out = brain.handler({"personId": "grap", "callType": "grap"}, None)
+    assert out["guardrail"] == "fallback" and "412" not in out["script_hi"]
+
+
+def test_shelters_for_other_groups_are_never_offered():
+    s = lambda **k: {"name": "Geeta Colony", "purpose": "General", **k}
+    assert facts.suits(s(), "man") and facts.suits(s(purpose="Women"), "woman") and facts.suits(s(purpose="Families"), "family")
+    assert not facts.suits(s(purpose="Women"), "man") and not facts.suits(s(purpose="Drug addicts"), "any")
+    assert not facts.suits(s(purpose="Families"), "man") and not facts.suits(s(purpose="Children"), "family")
+
+
+def form(**kw):
+    return {"routeKey": "POST /api/register", "body": json.dumps({"role": "dadi", "name": "Asha", "phone": PHONE, "familyPhone": FAMILY,
+                                                                  "district": "central", "consent": True, **kw})}
+
+
+def test_registration(world):
+    res = api.handler(form(), None)
+    assert res["statusCode"] == 200 and PHONE[-10:] not in res["body"]
+    pid = common.scan("people")[0]["personId"]
+    common.table("people").update_item(Key={"personId": pid}, UpdateExpression="SET active = :f", ExpressionAttributeValues={":f": False})
+    api.handler(form(), None)  # someone who pressed 9 cannot be signed up again by a stranger
+    assert common.get("people", {"personId": pid})["active"] is False
+    for bad in ({"consent": "yes"}, {"phone": "12345"}, {"district": "x"}, {"forSomeoneElse": True}, {"familyPhone": PHONE}):
+        assert api.handler(form(**bad), None)["statusCode"] == 400
+
+
+def test_site_routes_never_show_a_full_number(world):
+    person("dadi")
+    cid = calls.dialler({"personId": "dadi", "callType": "dadi"})["callId"]
+    for route in ("GET /api/home", "GET /api/map", "GET /api/scorecard", "GET /api/calls", "GET /api/calls/{id}"):
+        res = api.handler({"routeKey": route, "pathParameters": {"id": cid}}, None)
+        assert res["statusCode"] == 200, route
+        assert not re.search(r"(?<![\d.a-f])[6-9]\d{9}(?!\d)", res["body"]) and "Asha" not in res["body"]
+
+
+def test_admin_needs_the_token(world):
+    e = {"routeKey": "GET /admin/people", "headers": {"x-admin-token": "wrong"}}
+    assert api.admin(e, None)["statusCode"] == 401
+    assert api.admin({**e, "headers": {"X-Admin-Token": "admin"}}, None)["statusCode"] == 200
+
+
+def test_fixed_scripts_stay_short(world):
+    for role in ("dadi", "bed", "helper", "grap"):
+        person(role, vehicle={"fuel": "diesel", "bsNorm": 4}, childClass="4")
+        text = scripts_hi.TEMPLATES[role](brain.base_facts(role, common.get("people", {"personId": role})))
+        print(role, len(text.split()), text)
+        assert len(text.split()) <= 70

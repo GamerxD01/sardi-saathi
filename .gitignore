@@ -1,0 +1,10 @@
+.env
+.env.*
+samconfig.toml
+node_modules/
+.aws-sam/
+dist/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.zip
