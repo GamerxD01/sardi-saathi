@@ -1,0 +1,64 @@
+{
+ "date": "2026-12-19",
+ "forecastStage": 2,
+ "bandStage": 0,
+ "forecastAqi": 172,
+ "confidence": "low",
+ "byDistrict": {
+  "central": {
+   "aqi": 169,
+   "bandStage": 0
+  },
+  "east": {
+   "aqi": 169,
+   "bandStage": 0
+  },
+  "new-delhi": {
+   "aqi": 169,
+   "bandStage": 0
+  },
+  "north": {
+   "aqi": 169,
+   "bandStage": 0
+  },
+  "north-east": {
+   "aqi": 169,
+   "bandStage": 0
+  },
+  "north-west": {
+   "aqi": 169,
+   "bandStage": 0
+  },
+  "shahdara": {
+   "aqi": 169,
+   "bandStage": 0
+  },
+  "south": {
+   "aqi": 179,
+   "bandStage": 0
+  },
+  "south-east": {
+   "aqi": 179,
+   "bandStage": 0
+  },
+  "south-west": {
+   "aqi": 179,
+   "bandStage": 0
+  },
+  "west": {
+   "aqi": 169,
+   "bandStage": 0
+  }
+ },
+ "inputs": {
+  "stageInForce": 2,
+  "heldInForce": true,
+  "factorPm25": null,
+  "factorPm10": null,
+  "liveAqi": null,
+  "modelAqiSameDay": 131,
+  "districts": 11
+ },
+ "forecastAt": "2026-12-18T23:56:27+05:30",
+ "madeBy": "Computed by src/grap.py before the first deploy, from the live CAMS response captured at 23:40 IST on 18 Dec 2026 (tests/fixtures/open_meteo_air_2026-12-18.json). No station correction."
+}
