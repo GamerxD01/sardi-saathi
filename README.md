@@ -111,10 +111,10 @@ flowchart LR
 | SSM Parameter Store | secrets and the dry-run switch |
 | SNS, CloudWatch Logs | e-mails for failures, severe air or fog, and two missed calls; logs kept 3 days |
 
-### Where it stands, 19 December 2026
+### What runs today, and one AWS account limit (19 December 2026)
 
 - **Live:** data readers, forecast, voice, schedules, site, and dry runs of every call type.
-- **Waiting on AWS:** the Nova 2 Lite agent is built and tested, but AWS hasn't cleared this account for Bedrock yet ("Operation not allowed"). Until it is, calls use the fixed Hindi scripts, filled with live data. The [call record page](https://main.d3gengjvsht01z.amplifyapp.com/#/pipeline) shows this on each call.
+- **Blocked by our AWS account:** the Nova 2 Lite agent is built and tested, but AWS currently refuses every Bedrock request from this account ("Operation not allowed"). It is not a region or model problem: all 15 regions open to this account that offer the model gave the same answer, and so did AWS's own starter example with another model. A limit increase has been requested. Until AWS allows it, calls use the fixed Hindi scripts, filled with live data. The [call record page](https://main.d3gengjvsht01z.amplifyapp.com/#/pipeline) shows this on each call.
 
 ## Built for Winter Hacks
 

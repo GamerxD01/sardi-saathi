@@ -32,6 +32,10 @@ EventBridge Scheduler starts Lambda readers for weather, air, shelters and the G
 
 SAM deploys everything. Scheduler, Lambda, DynamoDB, S3 and API Gateway run it. Bedrock and Polly write and speak each call. Amazon Location gives walking distances and the map. Amplify hosts the site. SNS e-mails failures, severe air or fog, and missed calls.
 
+### One limit we hit
+
+The Nova 2 Lite agent is built, deployed and tested with stand-in model replies, but it has not yet written a live call. AWS refuses every Bedrock request from this account ("Operation not allowed"), in all 15 regions open to it that offer the model. We have asked AWS to raise the limit. We planned for a model failure from the start, so nothing stops: each call falls back to a fixed Hindi script filled with the same live data, and its record shows why. Everything else named above runs live on AWS. When access opens, the agent takes over with no code change.
+
 ## Data and honesty
 
 - **The agent can't slip in a number.** Every number must match a tool result, in the same unit, and must be listed as a fact. Otherwise a fixed script is spoken.

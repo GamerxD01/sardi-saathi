@@ -15,6 +15,8 @@ Record at 1080p. Crop or blur every phone number. The Scorecard and Pipeline pag
 | 2:30 | Console: Scheduler, Brain logs (`agent_tool`, `guardrail`), DynamoDB Calls, S3 audio | "EventBridge Scheduler, Lambda, Bedrock with Nova 2 Lite and Strands, DynamoDB, Polly audio in S3, API Gateway, Amazon Location, Amplify." |
 | 2:50 | Name, repo and site links | "Next: more cities, and frost calls for farmers." |
 
+**If Bedrock is still blocked on the day**, don't say the agent wrote the call. At 2:15 say: "Our AWS account can't use Bedrock yet, so this call fell back to a fixed script with live data. The record shows exactly that."
+
 ## English subtitles
 
 These follow the fixed scripts. If the agent's wording is used, translate what is actually spoken.
