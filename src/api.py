@@ -8,6 +8,7 @@ import secrets
 
 from boto3.dynamodb.conditions import Key
 
+import demo
 import scripts_hi
 from calls import find_call
 from common import (client, day, district, districts, event_log, from_db, get, iso, mask, normalise_phone, param, put,
@@ -98,7 +99,12 @@ def family(event):
 
 
 def one_call(event):
-    call = find_call(event["pathParameters"]["id"])
+    call_id = event["pathParameters"]["id"]
+    if call_id.startswith("demo-"):  # demo-bed-north-east: the recording anyone can hear on the home page
+        kind, _, place = call_id[5:].partition("-")
+        heard = demo.read(kind, place)
+        return reply(200, heard) if heard else reply(404, {"error": "No fresh recording yet."})
+    call = find_call(call_id)
     return reply(200, public_call(call, True)) if call else reply(404, {"error": "No such call."})
 
 

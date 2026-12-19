@@ -6,6 +6,7 @@ import re
 
 import facts
 import guard
+import scripts_en
 import scripts_hi
 from common import event_log, get, iso, param
 
@@ -24,6 +25,9 @@ Rules:
 - If a tool says something is missing, leave it out or say plainly that it is not available.
 Reply with one JSON object only: {"script_hi": "...", "facts_used": [{"value": 9, "source": "Open-Meteo", "at": "..."}]}
 facts_used must list every number you wrote, with the source and at given by the tool."""
+
+ENGLISH = ('\nAlso add "script_en" to the same JSON object: a faithful, plain English translation of script_hi for subtitles, with the same '
+           "digits and the same shelter names. Write GRAP as GRAP and एक्यूआई as AQI.")
 
 TASKS = {
     "dadi": "Morning call to a grandparent. Tools: get_person, then get_snapshot for their district. Say today's low, whether fog is "
@@ -87,7 +91,7 @@ def writers():
     return [("Amazon Nova 2 Lite", nova)] + [(f"{m} (NVIDIA)", lambda m=m: nvidia(m)) for m in backups]
 
 
-def ask_agent(call_type, person, trace, model):
+def ask_agent(call_type, person, trace, model, english=False):
     from strands import Agent, ModelRetryStrategy, tool
 
     results = []
@@ -131,7 +135,7 @@ def ask_agent(call_type, person, trace, model):
         found = facts.coldest_areas()
         return record("get_coldest_areas", {}, {k: found[k] for k in ("available", "areas", "source", "at")})
 
-    agent = Agent(model=model, system_prompt=SYSTEM, callback_handler=None,
+    agent = Agent(model=model, system_prompt=SYSTEM + (ENGLISH if english else ""), callback_handler=None,
                   retry_strategy=ModelRetryStrategy(max_attempts=2, initial_delay=2, max_delay=4),  # someone is waiting for the call
                   tools=[get_person, get_snapshot, get_grap_forecast, find_shelters, get_coldest_areas])
 
@@ -144,15 +148,17 @@ def ask_agent(call_type, person, trace, model):
     return json.loads(found.group(0)), results
 
 
-def write(call_type, person):
+def write(call_type, person, english=False):
     """Returns the script to speak, the facts behind it, and how the guardrail ruled."""
     trace, base = [], base_facts(call_type, person)
     out = {"options": base.get("shelters", {}).get("shelters", [])}
     if call_type in AGENT_CALLS:
         for name, model in writers():
             try:
-                draft, results = ask_agent(call_type, person, trace, model())
+                draft, results = ask_agent(call_type, person, trace, model(), english)
                 problems = guard.check(call_type, draft.get("script_hi"), draft.get("facts_used"), results)
+                if english:
+                    problems += guard.check_english(draft.get("script_hi"), draft.get("script_en"))
             except Exception as err:
                 event_log("writer_failed", writer=name, error=f"{type(err).__name__}: {str(err)[:160]}")
                 trace.append({"step": f"writer: {name}", "at": iso(), "result": "unavailable", "problems": [f"{type(err).__name__}: {str(err)[:160]}"]})
@@ -161,6 +167,8 @@ def write(call_type, person):
             trace.append({"step": f"writer: {name}", "at": iso(), "result": "script written"})
             if not problems:
                 trace.append({"step": "guardrail", "at": iso(), "result": "passed"})
+                if english:
+                    out["script_en"] = draft["script_en"].strip()
                 return {**out, "script_hi": draft["script_hi"].strip(), "facts_used": draft["facts_used"], "guardrail": "passed",
                         "writer": name, "trace": trace}
             trace.append({"step": "number check", "at": iso(), "result": "rejected", "problems": problems})
@@ -169,6 +177,8 @@ def write(call_type, person):
     else:
         trace.append({"step": "fixed script", "at": iso()})
         verdict = "fixed"
+    if english:
+        out["script_en"] = scripts_en.TEMPLATES[call_type](base)
     sources = [{"value": {k: v for k, v in part.items() if k not in ("source", "at", "shelters")}, "source": part.get("source"), "at": part.get("at")}
                for group in base.values() for part in (group.values() if "weather" in group or "air" in group or "grap_now" in group else [group])
                if isinstance(part, dict) and part.get("source")]
@@ -177,4 +187,4 @@ def write(call_type, person):
 
 def handler(event, context):
     person = event.get("person") or get("people", {"personId": event["personId"]})
-    return write(event["callType"], person)
+    return write(event["callType"], person, bool(event.get("english")))

@@ -80,6 +80,9 @@ def refuse(person_id, call_type, why):
 
 
 def dialler(event, context=None):
+    if event.get("demo"):  # recordings for the site: no person, no number, nothing rings
+        import demo
+        return demo.record(event["demo"], context)
     person_id, call_type, attempt = event["personId"], event["callType"], int(event.get("attempt", 1))
     person = get("people", {"personId": person_id})
     if not person or not person.get("active"):

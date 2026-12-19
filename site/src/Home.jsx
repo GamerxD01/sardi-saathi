@@ -1,7 +1,8 @@
 import { useContext, useState } from 'react'
+import Demo, { Incoming } from './Demo.jsx'
 import { CALLS, Lang, Status, dayName, num, useApi, useStage, useT, when } from './lib.jsx'
 
-function Phone() {
+function Phone({ onHear }) {
   const t = useT(), lang = useContext(Lang)
   const [kind, setKind] = useState('dadi')
   const c = CALLS[kind], pick = (pair) => pair[lang === 'hi' ? 0 : 1]
@@ -20,6 +21,7 @@ function Phone() {
           <p className="to">{pick(c.who)}</p>
           <p>{pick(c.says)}</p>
         </div>
+        <button className="green wide" onClick={() => onHear(kind)}>{t('यह कॉल सुनिए', 'Hear this call')}</button>
         <div className="keys">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'].map((k) => (
             <div key={k} className={c.keys[k] ? 'key on' : 'key'} aria-hidden={!c.keys[k]}>
@@ -35,18 +37,19 @@ function Phone() {
 const SURE = { high: ['भरोसा ज़्यादा', 'high confidence'], medium: ['भरोसा ठीक-ठाक', 'medium confidence'], low: ['भरोसा कम', 'low confidence'] }
 
 export default function Home() {
-  const t = useT(), lang = useContext(Lang), stage = useStage(), api = useApi('/api/home', 120000), d = api.data
+  const t = useT(), lang = useContext(Lang), stage = useStage(), api = useApi('/api/home', 120000), d = api.data, [hearing, setHearing] = useState(null)
   return (
     <>
+      {hearing ? <Demo start={hearing} onClose={() => setHearing(null)} /> : <Incoming onTake={() => setHearing('dadi')} />}
       <section className="hero">
         <div className="wrap heroGrid">
           <div>
             <h1>{t('ठंडी रात में एक फ़ोन, जो रास्ता बताए।', 'On a cold night, a phone call that knows the way.')}</h1>
             <p className="lead">{t('सर्दी साथी दिल्ली की ठंड, हवा और रैन बसेरों की ताज़ा सरकारी और खुली जानकारी पढ़ता है, और लोगों को हिंदी में फ़ोन करता है। किसी ऐप या इंटरनेट की ज़रूरत नहीं।',
               "Sardi Saathi reads live public data on Delhi's cold, air and night shelters, and phones people in Hindi. Any keypad phone will do. No app, no internet.")}</p>
-            <p className="actions"><a className="cta" href="#/register">{t('किसी का नंबर जोड़ें', 'Register someone')}</a><a className="plain" href="#/map">{t('आज रात का नक़्शा', "See tonight's map")}</a></p>
+            <p className="actions"><button className="cta" onClick={() => setHearing('dadi')}>{t('आज की कॉल सुनिए', "Hear today's call")}</button><a className="plain" href="#/register">{t('किसी का नंबर जोड़ें', 'Register someone')}</a><a className="plain" href="#/map">{t('आज रात का नक़्शा', "See tonight's map")}</a></p>
           </div>
-          <Phone />
+          <Phone onHear={setHearing} />
         </div>
       </section>
       <section className="wrap figures" aria-label={t('अभी की स्थिति', 'Right now')}>

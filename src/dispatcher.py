@@ -7,6 +7,7 @@ from boto3.dynamodb.conditions import Attr
 from common import alert, client, day, districts, event_log, query, scan
 from facts import coldest_areas, fresh, latest
 
+DEMO = ("dadi", "bed", "helper", "grap")
 SEVERE_AQI, DENSE_FOG_M = 400, 200
 ROLE = {"dadi": "dadi", "angithi": "dadi", "bed": "bed", "helper": "helper", "grap": "grap"}
 
@@ -49,6 +50,16 @@ def who(call_type):
 
 
 def handler(event, context=None):
+    """People first; then the same call is recorded for anyone to hear on the site."""
+    try:
+        return run(event)
+    finally:
+        if event["callType"] in DEMO:
+            client("lambda").invoke(FunctionName=os.environ["DIALLER_ARN"], InvocationType="Event",
+                                    Payload=json.dumps({"demo": event["callType"]}).encode())
+
+
+def run(event):
     call_type = event["callType"]
     if call_type in ("bed", "helper"):
         night = cold_night()

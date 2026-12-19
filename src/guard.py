@@ -83,3 +83,11 @@ def check(call_type, script, facts_used, tool_results):
     if call_type == "grap" and re.search(r"सामान्य|स्कूल\s+खुल", text):
         problems.append("nobody can promise that school or traffic will be normal")
     return problems
+
+
+def check_english(script_hi, script_en):
+    """Subtitles must carry exactly the numbers that are spoken, and must be English."""
+    text = str(script_en or "").strip()
+    if not text or re.search(r"[\u0900-\u097F]", text):
+        return ["the English subtitles are missing or not in English"]
+    return [] if set(numbers(text)) == set(numbers(script_hi)) else ["the English subtitles have different numbers"]

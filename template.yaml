@@ -490,7 +490,7 @@ Resources:
     Properties:
       FunctionName: !Sub ${AWS::StackName}-dialler
       Handler: calls.dialler
-      Timeout: 150
+      Timeout: 900  # a call needs about 20 seconds; recording 11 places for the site needs several minutes
       EventInvokeConfig: {MaximumRetryAttempts: 0}  # a retry would ring someone twice
       Environment:
         Variables:
