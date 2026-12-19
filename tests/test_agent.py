@@ -62,15 +62,26 @@ def test_agent_with_a_wrong_number_is_overruled(world, monkeypatch, real_agent):
 
 
 @pytest.fixture
-def gemini_server(monkeypatch):
-    """A local stand-in for Google's API, so the real Strands Gemini provider and its wire format are exercised."""
+def nvidia_server(monkeypatch):
+    """A local stand-in for NVIDIA's API, so the real Strands provider and its wire format are exercised.
+    A reply is a list of tool calls, a text, or an HTTP error code."""
     replies, seen = [], []
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             seen.append(self.rfile.read(int(self.headers["content-length"])).decode())
-            body = ("data: " + json.dumps({"candidates": [{"content": {"role": "model", "parts": replies[len(seen) - 1]}, "finishReason": "STOP"}],
-                                           "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1, "totalTokenCount": 2}}) + "\r\n\r\n").encode()
+            said = replies[len(seen) - 1]
+            if isinstance(said, int):
+                return self.send_error(said)
+            calls = isinstance(said, list)
+            delta = {"role": "assistant", "content": None if calls else said}
+            if calls:
+                delta["tool_calls"] = [{"index": i, "id": f"c{i}", "type": "function", "function": {"name": n, "arguments": json.dumps(args)}}
+                                       for i, (n, args) in enumerate(said)]
+            frame = {"id": "x", "object": "chat.completion.chunk", "created": 1, "model": "m"}
+            chunks = [{**frame, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
+                      {**frame, "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls" if calls else "stop"}]}]
+            body = ("".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n").encode()
             self.send_response(200)
             self.send_header("content-type", "text/event-stream")
             self.send_header("content-length", str(len(body)))
@@ -81,15 +92,12 @@ def gemini_server(monkeypatch):
             pass
     server = HTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    from google import genai
-
-    class Local(genai.Client):
-        def __init__(self, **kw):
-            super().__init__(**{**kw, "http_options": {**kw["http_options"], "base_url": f"http://127.0.0.1:{server.server_port}"}})
-    import strands.models.gemini as provider
-    monkeypatch.setattr(provider.genai, "Client", Local)
+    monkeypatch.setattr(brain, "NVIDIA", f"http://127.0.0.1:{server.server_port}/v1")
     for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
         monkeypatch.delenv(k, raising=False)
+    refuse_bedrock(monkeypatch)
+    common.client("ssm").put_parameter(Name="/sardi/nvidia_key", Value="test-key", Type="SecureString")
+    common._params.clear()
     yield replies, seen
     server.shutdown()
 
@@ -107,33 +115,51 @@ def refuse_bedrock(monkeypatch):
     monkeypatch.setattr(boto3.Session, "client", client)
 
 
-def test_gemini_stands_in_when_bedrock_refuses(world, monkeypatch, real_agent, gemini_server):  # noqa: F811
-    replies, seen = gemini_server
-    refuse_bedrock(monkeypatch)
-    common.client("ssm").put_parameter(Name="/sardi/gemini_key", Value="test-key", Type="SecureString")
-    common._params.clear()
-    person("bed", group="man")
+def bed_script():
     first = facts.find_shelters(28.645, 77.241, 3, "man")["shelters"][0]
     text = (f"नमस्ते, सर्दी साथी से बोल रही हूँ। आपके सबसे पास का रैन बसेरा {first['name']} है। यह क़रीब {first['distance_km']} किलोमीटर दूर है। "
             f"सबसे ताज़ा गिनती में वहाँ {first['free_beds']} बिस्तर ख़ाली थे।")
-    used = [{"value": first["distance_km"]}, {"value": first["free_beds"]}]
-    replies += [[{"functionCall": {"name": "get_person", "args": {}}}, {"functionCall": {"name": "find_shelters", "args": {"k": 3}}}],
-                [{"text": json.dumps({"script_hi": text, "facts_used": used}, ensure_ascii=False)}]]
+    return json.dumps({"script_hi": text, "facts_used": [{"value": first["distance_km"]}, {"value": first["free_beds"]}]}, ensure_ascii=False)
+
+
+def test_nvidia_stands_in_when_bedrock_refuses(world, monkeypatch, real_agent, nvidia_server):  # noqa: F811
+    replies, seen = nvidia_server
+    person("bed", group="man")
+    replies += [[("get_person", {}), ("find_shelters", {"k": 3})], bed_script()]
     out = brain.handler({"personId": "bed", "callType": "bed"}, None)
-    assert out["guardrail"] == "passed" and out["writer"] == "Gemini Flash-Lite", out["trace"]
+    assert out["guardrail"] == "passed" and out["writer"] == "google/gemma-4-31b-it (NVIDIA)", out["trace"]
     assert out["trace"][0]["step"] == "writer: Amazon Nova 2 Lite" and out["trace"][0]["result"] == "unavailable"
     sent = " ".join(seen)
     assert "Asha" not in sent and "99999" not in sent and "77.241" not in sent and "28.645" not in sent
 
 
-def test_gemini_is_held_to_the_same_number_check(world, monkeypatch, real_agent, gemini_server):  # noqa: F811
-    replies, _ = gemini_server
-    refuse_bedrock(monkeypatch)
-    common.client("ssm").put_parameter(Name="/sardi/gemini_key", Value="test-key", Type="SecureString")
-    common._params.clear()
+def test_second_nvidia_model_is_tried_when_the_first_is_down(world, monkeypatch, real_agent, nvidia_server):  # noqa: F811
+    replies, _ = nvidia_server
+    person("bed", group="man")
+    replies += [404, [("find_shelters", {"k": 3})], bed_script()]
+    out = brain.handler({"personId": "bed", "callType": "bed"}, None)
+    assert out["guardrail"] == "passed" and out["writer"].startswith("nvidia/nemotron"), out["trace"]
+
+
+def test_nvidia_is_held_to_the_same_number_check(world, monkeypatch, real_agent, nvidia_server):  # noqa: F811
+    replies, _ = nvidia_server
     person("grap")
-    replies += [[{"functionCall": {"name": "get_grap_forecast", "args": {}}}],
-                [{"text": json.dumps({"script_hi": TEXT.format(4), "facts_used": [{"value": 4}]}, ensure_ascii=False)}]]
+    wrong = json.dumps({"script_hi": TEXT.format(4), "facts_used": [{"value": 4}]}, ensure_ascii=False)
+    replies += [[("get_grap_forecast", {})], wrong] * 2
     out = brain.handler({"personId": "grap", "callType": "grap"}, None)
     assert out["guardrail"] == "fallback" and "स्टेज 4" not in out["script_hi"]
-    assert any(s["step"] == "number check" and s["result"] == "rejected" for s in out["trace"])
+    assert sum(s["step"] == "number check" and s["result"] == "rejected" for s in out["trace"]) == 2
+
+
+def test_a_slow_writer_cannot_hold_up_the_call(world, monkeypatch, real_agent):  # noqa: F811
+    import asyncio
+
+    from strands import Agent
+
+    async def forever(self, *a, **kw):
+        await asyncio.sleep(60)
+    monkeypatch.setattr(Agent, "invoke_async", forever)
+    monkeypatch.setattr(brain, "WRITER_SECONDS", 0.1)
+    person("grap")
+    out = brain.handler({"personId": "grap", "callType": "grap"}, None)
+    assert out["guardrail"] == "fallback" and "TimeoutError" in out["trace"][0]["problems"][0]

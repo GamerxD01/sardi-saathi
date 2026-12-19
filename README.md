@@ -14,7 +14,7 @@
 <p align="center">
 <img alt="Built on AWS SAM" src="https://img.shields.io/badge/AWS-SAM%20%C2%B7%20Lambda%20%C2%B7%20Bedrock%20%C2%B7%20Polly-ffb81c?style=flat-square&labelColor=10233a">
 <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-0a5a86?style=flat-square&labelColor=10233a">
-<img alt="98 tests passing" src="https://img.shields.io/badge/tests-98%20passing-0b6e5f?style=flat-square&labelColor=10233a">
+<img alt="100 tests passing" src="https://img.shields.io/badge/tests-100%20passing-0b6e5f?style=flat-square&labelColor=10233a">
 <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-465568?style=flat-square&labelColor=10233a">
 </p>
 

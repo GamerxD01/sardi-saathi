@@ -1,4 +1,5 @@
-"""Strands agent. Amazon Nova 2 Lite writes the Hindi script; Gemini stands in if Nova can't. guard.py decides whether it may be spoken."""
+"""Strands agent. Amazon Nova 2 Lite writes the Hindi script; an open model hosted by NVIDIA stands in if Nova can't. guard.py decides whether it may be spoken."""
+import asyncio
 import json
 import os
 import re
@@ -8,6 +9,8 @@ import guard
 import scripts_hi
 from common import event_log, get, iso, param
 
+NVIDIA = "https://integrate.api.nvidia.com/v1"
+WRITER_SECONDS = 33  # for each writer: three of them still finish inside the Lambda limit
 AGENT_CALLS = ("dadi", "bed", "helper", "grap")
 
 SYSTEM = """You write short phone-call scripts in Hindi (Devanagari) for Sardi Saathi, a winter helper for Delhi.
@@ -65,15 +68,16 @@ def nova():
                         boto_client_config=Config(connect_timeout=3, read_timeout=8, retries={"max_attempts": 1}))
 
 
-def gemini():
-    from strands.models.gemini import GeminiModel
-    return GeminiModel(client_args={"api_key": param("gemini_key"), "http_options": {"timeout": 12_000}},
-                       model_id=os.environ["BACKUP_MODEL_ID"], params={"temperature": 0.2, "max_output_tokens": 2000})
+def nvidia(model_id):
+    from strands.models.openai import OpenAIModel
+    return OpenAIModel(client_args={"api_key": param("nvidia_key"), "base_url": NVIDIA, "timeout": 20, "max_retries": 0},
+                       model_id=model_id, params={"temperature": 0.2, "max_tokens": 1500})
 
 
 def writers():
-    """Tried in order. The backup exists only when its key has been stored."""
-    return [("Amazon Nova 2 Lite", nova)] + ([("Gemini Flash-Lite", gemini)] if param("gemini_key") else [])
+    """Tried in order. The backups are open models hosted by NVIDIA, and exist only when a key has been stored."""
+    backups = os.environ["BACKUP_MODEL_IDS"].split(",") if param("nvidia_key") else []
+    return [("Amazon Nova 2 Lite", nova)] + [(f"{m} (NVIDIA)", lambda m=m: nvidia(m)) for m in backups]
 
 
 def ask_agent(call_type, person, trace, model):
@@ -123,7 +127,10 @@ def ask_agent(call_type, person, trace, model):
     agent = Agent(model=model, system_prompt=SYSTEM, callback_handler=None,
                   retry_strategy=ModelRetryStrategy(max_attempts=2, initial_delay=2, max_delay=4),  # someone is waiting for the call
                   tools=[get_person, get_snapshot, get_grap_forecast, find_shelters, get_coldest_areas])
-    text = str(agent(TASKS[call_type]))
+
+    async def in_time():
+        return await asyncio.wait_for(agent.invoke_async(TASKS[call_type]), WRITER_SECONDS)
+    text = str(asyncio.run(in_time()))
     found = re.search(r"\{.*\}", text, re.S)
     if not found:
         raise ValueError("the agent did not return JSON")
