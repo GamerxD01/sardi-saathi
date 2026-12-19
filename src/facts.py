@@ -96,8 +96,12 @@ def suits(shelter, group):
 def route_km(a, b):
     """Walking distance on real streets; None lets the caller fall back to a straight line."""
     try:
-        res = client("geo-routes").calculate_routes(Origin=[a[1], a[0]], Destination=[b[1], b[0]], TravelMode="Pedestrian")
-        return res["Routes"][0]["Summary"]["Distance"] / 1000
+        res = client("geo-routes").calculate_routes(Origin=[a[1], a[0]], Destination=[b[1], b[0]], TravelMode="Pedestrian",
+                                                         LegAdditionalFeatures=["Summary"])  # no distance comes back without this
+        route = res["Routes"][0]
+        if "Summary" in route:
+            return route["Summary"]["Distance"] / 1000
+        return sum(leg["PedestrianLegDetails"]["Summary"]["Overview"]["Distance"] for leg in route["Legs"]) / 1000
     except Exception as err:
         event_log("route_fallback", error=type(err).__name__)
         return None
