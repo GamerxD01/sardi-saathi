@@ -61,6 +61,8 @@ The chart is the whole problem in one picture: between 12 and 16 December the ni
 
 Open the [site](https://main.d3gengjvsht01z.amplifyapp.com) and press **Hear today's call**. A keypad phone rings; answer it, listen, press a key. It is the real Hindi voice with today's live data for any of Delhi's 11 districts, with English subtitles, and no number needed. Every recording goes through the same agent, checks and voice as a phone call, and is remade after each call run.
 
+**Or have your own phone ring.** On the Register page, *Test call now* places one real call straight away. We run on Twilio's free trial, which rings only numbers verified beforehand, so any other number is offered the browser version instead. Limits protect the trial minutes and the people on the list: 90 seconds between calls, 6 a day per number, 15 a day and 45 in all, and each call ends by itself within about a minute.
+
 The public site has three pages: **Home**, **Register** and **Map**, in Hindi and English. Each family also gets a private page with the result of every call to their grandparent. It shows no name and no number.
 
 ## It checks itself

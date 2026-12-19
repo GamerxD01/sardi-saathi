@@ -19,4 +19,5 @@ for name in "${@:-twilio_sid twilio_token twilio_number openaq_key waqi_token nv
 done
 aws ssm get-parameter --name /sardi/admin_token >/dev/null 2>&1 || put admin_token "$(openssl rand -hex 24)" SecureString
 aws ssm get-parameter --name /sardi/dry_run >/dev/null 2>&1 || put dry_run true String
+aws ssm get-parameter --name /sardi/test_calls >/dev/null 2>&1 || put test_calls false String  # the test-call button
 echo "Stored: $(aws ssm get-parameters-by-path --path /sardi --query 'Parameters[].Name' --output text)"

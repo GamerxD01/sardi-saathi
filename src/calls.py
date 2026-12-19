@@ -8,15 +8,16 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from xml.sax.saxutils import escape
 
 from boto3.dynamodb.conditions import Key
 
 import scripts_hi
 from common import (alert, allowed_numbers, client, day, dry_run, event_log, from_db, get, iso, mask, normalise_phone, now,
-                    param, put, query, table, to_db)
+                    param, put, query, table, test_calls_on, to_db)
 
+MAX_SECONDS, MAX_TEST_SECONDS = 100, 55  # Twilio's trial refuses its own TimeLimit setting, so the length is kept here
 FINAL = {"completed", "busy", "no-answer", "failed", "canceled"}
 
 
@@ -97,9 +98,10 @@ def dialler(event, context=None):
     if not phone or phone not in allowed_numbers():  # checked before any money is spent
         return refuse(person_id, call_type, f"number {mask(phone)} is not on the allowlist")
 
-    dry, call_id = dry_run(), uuid.uuid4().hex
+    test, call_id = event.get("test") is True, uuid.uuid4().hex
+    dry = dry_run() and not (test and test_calls_on())
     call = {"personId": person_id, "startedAt": now().isoformat(timespec="milliseconds"), "callId": call_id, "day": day(),
-            "callType": call_type, "role": person["role"], "attempt": attempt, "to": mask(phone), "dryRun": dry, "status": "preparing",
+            "callType": call_type, "role": person["role"], "attempt": attempt, "to": mask(phone), "dryRun": dry, "test": test, "status": "preparing",
             "trace": [step("call started", callType=call_type, attempt=attempt, to=mask(phone), dryRun=dry)]}
     put("calls", call)
     try:
@@ -166,8 +168,15 @@ def play(key):
 
 def ask(call, key, times=1):
     digits = 2 if call["callType"] == "helper_count" else 1
-    return (f'<Gather numDigits="{digits}" action="{call["base"]}/gather?callId={call["callId"]}&amp;key={hook_key(call["callId"])}" method="POST" timeout="8">' + play(key) * times
+    return (f'<Gather numDigits="{digits}" action="{call["base"]}/gather?callId={call["callId"]}&amp;key={hook_key(call["callId"])}" method="POST" timeout="{5 if call.get("test") else 8}">' + play(key) * times
             + "</Gather><Hangup/>")
+
+
+def fits(call, text):
+    """Is there time left to speak this? Every call ends by itself, so a forgotten phone cannot use up the Twilio minutes."""
+    started = datetime.fromisoformat(call["answeredAt"]) if call.get("answeredAt") else now()
+    used = (now() - started).total_seconds()
+    return used + len(text) / 12 + 5 <= (MAX_TEST_SECONDS if call.get("test") else MAX_SECONDS)  # Kajal speaks about 12 characters a second
 
 
 def say_once(call, reply):
@@ -194,7 +203,7 @@ def webhook(fn):
 
 @webhook
 def twiml(call, form):
-    update_call(call, [step("answered: playing the message")])
+    update_call(call, [step("answered: playing the message")], answeredAt=now().isoformat())
     return xml(ask(call, call["s3Key"]))
 
 
@@ -213,12 +222,14 @@ def gather(call, form):
     if (kind, pressed) == ("angithi", "1"):
         return say_once(call, "warned")
     if (kind, pressed) == ("helper", "1"):
-        return take_round(call)
+        return say_once(call, "test_round") if call.get("test") else take_round(call)
     if (kind, pressed) == ("grap", "2"):
-        return remind(call)
+        return say_once(call, "test_remind") if call.get("test") else remind(call)
     if (kind, pressed) == ("bed", "2"):
         return next_shelter(call)
     if pressed == {"dadi": "2", "angithi": "2"}.get(kind, "1") and int(call.get("repeats", 0)) < 3:
+        if not fits(call, call["scriptHi"]):
+            return say_once(call, "time_up")
         update_call(call, repeats=int(call.get("repeats", 0)) + 1)
         return xml(ask(call, call["s3Key"]))
     return say_once(call, "bye")
@@ -229,6 +240,8 @@ def next_shelter(call):
     if index >= len(call.get("options", [])):
         return say_once(call, "no_more")
     text = scripts_hi.bed({"shelters": {"shelters": call["options"]}}, index)
+    if not fits(call, f"{text} {scripts_hi.menu('bed')}"):
+        return say_once(call, "time_up")
     key = speak(f"{text} {scripts_hi.menu('bed')}", f"audio/{call['callId']}/{index}.mp3")
     update_call(call, [step("next shelter read out", shelter=call["options"][index]["name"])], optionIndex=index, s3Key=key)
     return xml(ask(call, key))
@@ -277,7 +290,7 @@ def status(call, form):
     if call.get("status") in FINAL:  # Twilio may deliver an event twice
         return {"statusCode": 204}
     update_call(call, [step(f"phone: {state}", seconds=form.get("CallDuration"))], status=state)
-    if call["callType"] == "dadi" and state in ("no-answer", "busy", "failed"):
+    if call["callType"] == "dadi" and not call.get("test") and state in ("no-answer", "busy", "failed"):
         person = get("people", {"personId": call["personId"]})
         if int(call.get("attempt", 1)) == 1:
             once(now() + timedelta(minutes=10), {"personId": call["personId"], "callType": "dadi", "attempt": 2}, f"retry-{call['callId']}")

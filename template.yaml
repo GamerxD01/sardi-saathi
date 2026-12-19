@@ -613,6 +613,8 @@ Resources:
             - {Effect: Allow, Action: "ssm:GetParameter", Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/sardi/*"}
         - Statement:
             - {Effect: Allow, Action: "geo-places:Geocode", Resource: "*"}
+        - Statement:  # the test-call button
+            - {Effect: Allow, Action: "lambda:InvokeFunction", Resource: !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-dialler"}
       Events:
         Home:
           Type: HttpApi

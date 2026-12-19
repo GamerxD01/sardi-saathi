@@ -28,6 +28,8 @@ Everything here was checked against the live source on 18 December 2026.
 | Walking distance from Amazon Location | It returns no distance unless the summary is asked for, so distances before 11:08 on 19 December were straight lines | Summary requested, with a test |
 | Judges can hear a call | Only allowlisted numbers can be rung | Each call run also records the same call for all 11 districts; the home page plays it on a keypad phone. Ring, key and hang-up sounds are made in the browser |
 | The forecast's own confidence can be trusted | Over 65 past days, "high" was right 1 time in 9, because it meant "far from a band edge", not "likely to happen" | A forecast of a change is always low confidence. The rule that picks the stage was not retuned on those days |
+| Twilio signs every request | Its trial reads our TwiML through its own proxy, unsigned, and cannot follow a relative address | Signed requests are checked as before. An unsigned one needs a secret made for that one call, plus our account ID; key presses get the full address |
+| Twilio's `TimeLimit` caps a call | The trial refuses the setting | Our own code keeps the time: no repeat is started that would run past about a minute on a test call |
 
 **Number words.** The guardrail rejects numbers written as Hindi words, except एक and दो on their own, which are also everyday words ("a", "give"). With a unit after them they are rejected too.
 

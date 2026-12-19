@@ -5,14 +5,15 @@ import json
 import os
 import re
 import secrets
+import time
 
 from boto3.dynamodb.conditions import Key
 
 import demo
 import scripts_hi
 from calls import find_call
-from common import (client, day, district, districts, event_log, from_db, get, iso, mask, normalise_phone, param, put,
-                    query, s3_json, scan, table)
+from common import (allowed_numbers, client, day, district, districts, event_log, from_db, get, iso, mask, normalise_phone, param, put,
+                    query, s3_json, scan, table, test_calls_on)
 from dispatcher import cold_night
 from facts import coldest_areas, latest
 from readers import current_stage, geocode
@@ -113,8 +114,53 @@ def person_id(role, phone):
     return hmac.new(param("admin_token").encode(), f"{role}:{phone}".encode(), hashlib.sha256).hexdigest()[:20]
 
 
-def registered(role, phone, link):
-    return reply(200, {"ok": True, "to": mask(phone), **({"familyKey": link} if role == "dadi" else {})})
+# Twilio's free trial gives 75 minutes in all. A test call stays under one, so these limits leave room for the real ones.
+TEST_GAP_SECONDS, TESTS_PER_NUMBER, TESTS_PER_DAY, TESTS_IN_ALL = 90, 6, 15, 45
+
+
+def take(key, most):
+    """Count one use of a limit, in a single write, so that two clicks at once cannot both get the last one."""
+    try:
+        table("people").update_item(Key={"personId": f"limit#{key}"}, UpdateExpression="ADD used :one",
+                                    ConditionExpression="attribute_not_exists(used) OR used < :most",
+                                    ExpressionAttributeValues={":one": 1, ":most": most})
+        return True
+    except table("people").meta.client.exceptions.ConditionalCheckFailedException:
+        return False
+
+
+def waited(key):
+    try:
+        table("people").update_item(Key={"personId": f"limit#gap#{key}"}, UpdateExpression="SET lastAt = :now",
+                                    ConditionExpression="attribute_not_exists(lastAt) OR lastAt < :before",
+                                    ExpressionAttributeValues={":now": int(time.time()), ":before": int(time.time()) - TEST_GAP_SECONDS})
+        return True
+    except table("people").meta.client.exceptions.ConditionalCheckFailedException:
+        return False
+
+
+def ring_now(role, phone):
+    """One real call, asked for on the site. Returns what happened, for the page to explain."""
+    person, number = get("people", {"personId": person_id(role, phone)}), person_id("number", phone)
+    if not test_calls_on():
+        out = "off"
+    elif phone not in allowed_numbers() or not person or not person.get("active"):
+        out = "unverified"  # the same answer for someone who pressed 9, so nobody can probe for that
+    elif not waited(number):
+        out = "wait"
+    elif not (take(f"{number}#{day()}", TESTS_PER_NUMBER) and take(day(), TESTS_PER_DAY) and take("all", TESTS_IN_ALL)):
+        out = "limit"
+    else:
+        dialler = os.environ["AWS_LAMBDA_FUNCTION_NAME"].rsplit("-", 1)[0] + "-dialler"
+        client("lambda").invoke(FunctionName=dialler, InvocationType="Event",
+                                Payload=json.dumps({"personId": person["personId"], "callType": role, "test": True}).encode())
+        out = "calling"
+    event_log("test_call", result=out, role=role, to=mask(phone))
+    return out
+
+
+def registered(role, phone, link, ring):
+    return reply(200, {"ok": True, "to": mask(phone), **({"ring": ring_now(role, phone)} if ring else {}), **({"familyKey": link} if role == "dadi" else {})})
 
 
 def register(event):
@@ -149,7 +195,7 @@ def register(event):
     if before:
         # Say the same thing in both cases, so nobody can probe who is registered or who opted out.
         event_log("register_repeat", role=role, optedOut=bool(before.get("optedOutAt")))
-        return registered(role, phone, f"{secrets.token_hex(10)}.{secrets.token_urlsafe(16)}")
+        return registered(role, phone, f"{secrets.token_hex(10)}.{secrets.token_urlsafe(16)}", body.get("ring") is True)
     lat, lng, area = where["lat"], where["lng"], str(body.get("area") or "").strip()[:80]
     if area:
         try:
@@ -171,7 +217,7 @@ def register(event):
             item["childClass"] = klass
     put("people", item)
     event_log("registered", role=role, district=where["id"], phone=mask(phone))
-    return registered(role, phone, f"{pid}.{item['viewKey']}")
+    return registered(role, phone, f"{pid}.{item['viewKey']}", body.get("ring") is True)
 
 
 ROUTES = {"GET /api/home": home, "GET /api/map": map_data, "GET /api/scorecard": scorecard, "GET /api/calls": calls,
@@ -195,7 +241,7 @@ def admin(event, context):
     route, body = event["routeKey"], json.loads(event.get("body") or "{}")
     if route == "GET /admin/people":
         return reply(200, {"people": [{"personId": p["personId"], "role": p["role"], "district": p["district"], "phone": mask(p["phone"]),
-                                       "active": p["active"]} for p in scan("people")]})
+                                       "active": p["active"]} for p in scan("people") if p.get("role")]})
     if route == "POST /admin/call-now":
         if body.get("callType") not in CALL_TYPES or not body.get("personId"):
             return reply(400, {"error": f"Send personId and one callType of {sorted(CALL_TYPES)}."})

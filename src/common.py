@@ -145,6 +145,11 @@ def dry_run():
     return (param("dry_run", "true", ttl=5) or "true").lower() != "false"
 
 
+def test_calls_on():
+    """Its own switch for the site's test-call button, so people can try a call while the daily calls stay dry."""
+    return (param("test_calls", "false", ttl=5) or "false").lower() == "true"
+
+
 def allowed_numbers():
     raw = param("allowed_numbers", "", ttl=5) or ""
     return {normalise_phone(p) for p in re.split(r"[,\s]+", raw) if normalise_phone(p)}

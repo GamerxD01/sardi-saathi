@@ -8,7 +8,7 @@ import facts
 import guard
 import scripts_en
 import scripts_hi
-from common import event_log, get, iso, param
+from common import event_log, get, iso, now, param
 
 NVIDIA = "https://integrate.api.nvidia.com/v1"
 WRITER_SECONDS = 33  # for each writer: three of them still finish inside the Lambda limit
@@ -91,6 +91,11 @@ def writers():
     return [("Amazon Nova 2 Lite", nova)] + [(f"{m} (NVIDIA)", lambda m=m: nvidia(m)) for m in backups]
 
 
+def part_of_day():
+    hour = now().hour
+    return "night" if hour < 5 or hour >= 20 else "morning" if hour < 12 else "afternoon" if hour < 17 else "evening"
+
+
 def ask_agent(call_type, person, trace, model, english=False):
     from strands import Agent, ModelRetryStrategy, tool
 
@@ -140,7 +145,7 @@ def ask_agent(call_type, person, trace, model, english=False):
                   tools=[get_person, get_snapshot, get_grap_forecast, find_shelters, get_coldest_areas])
 
     async def in_time():
-        return await asyncio.wait_for(agent.invoke_async(TASKS[call_type]), WRITER_SECONDS)
+        return await asyncio.wait_for(agent.invoke_async(f"{TASKS[call_type]} It is {part_of_day()} in Delhi now, so any tip must suit that."), WRITER_SECONDS)
     text = str(asyncio.run(in_time()))
     found = re.search(r"\{.*\}", text, re.S)
     if not found:

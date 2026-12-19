@@ -295,3 +295,73 @@ def test_family_page_opens_only_with_its_own_link(world):
 
 def test_no_bed_nearby_still_gives_the_helpline():
     assert "1 4 4 6 1" in scripts_hi.bed({"shelters": {"shelters": []}})
+
+
+@pytest.fixture
+def button(world, monkeypatch):
+    """The site's test-call button, switched on while daily calls stay dry."""
+    monkeypatch.setenv("AWS_LAMBDA_FUNCTION_NAME", "sardi-saathi-api")
+    common.client("ssm").put_parameter(Name="/sardi/test_calls", Value="true", Type="String", Overwrite=True)
+    common._params.clear()
+    return lambda **kw: json.loads(api.handler(form(ring=True, **kw), None)["body"])["ring"]
+
+
+def test_the_button_places_one_real_call_while_daily_calls_stay_dry(world, button):
+    assert button() == "calling" and common.dry_run() is True
+    name, job = world["invoked"][-1]
+    assert name == "sardi-saathi-dialler" and job["test"] is True
+    assert calls.dialler(job)["status"] == "dialling" and world["dialled"] == [PHONE]
+    assert calls.dialler({k: job[k] for k in ("personId", "callType")})["status"] == "dry-run"  # the same person's daily call
+    assert button() == "wait"
+
+
+def test_the_button_never_rings_a_number_that_is_not_allowed(world, button):
+    assert button(phone=FAMILY, familyPhone=PHONE) == "unverified" and world["invoked"] == []
+    common.client("ssm").put_parameter(Name="/sardi/test_calls", Value="false", Type="String", Overwrite=True)
+    common._params.clear()
+    assert button() == "off" and world["invoked"] == []
+
+
+def test_someone_who_pressed_9_cannot_be_rung_by_the_button(world, button):
+    button()
+    pid = api.person_id("dadi", PHONE)
+    common.table("people").update_item(Key={"personId": pid}, UpdateExpression="SET active = :f", ExpressionAttributeValues={":f": False})
+    assert button() == "unverified" and len(world["invoked"]) == 1
+
+
+def test_test_calls_are_limited(world, button, monkeypatch):
+    monkeypatch.setattr(api, "TEST_GAP_SECONDS", -5)
+    assert [button() for _ in range(api.TESTS_PER_NUMBER + 1)] == ["calling"] * api.TESTS_PER_NUMBER + ["limit"]
+    monkeypatch.setattr(api, "TESTS_PER_NUMBER", 99)
+    monkeypatch.setattr(api, "TESTS_IN_ALL", api.TESTS_PER_DAY - 8)
+    assert button() in ("calling", "limit") and button() == "limit"
+    assert dispatcher.who("dadi") == [api.person_id("dadi", PHONE)]  # the counters are not people
+    ok = api.admin({"routeKey": "GET /admin/people", "headers": {"x-admin-token": "admin"}}, None)
+    assert ok["statusCode"] == 200 and len(json.loads(ok["body"])["people"]) == 1
+
+
+def test_a_call_cannot_run_on(world, button, monkeypatch):
+    button()
+    cid = calls.dialler(world["invoked"][-1][1])["callId"]
+    assert 'timeout="5"' in post("/twiml", cid, {"CallSid": "CA1"})["body"]
+    start = calls.now()
+    monkeypatch.setattr(calls, "now", lambda: start + calls.timedelta(seconds=20))
+    assert "<Gather" in post("/gather", cid, {"CallSid": "CA1", "Digits": "2"})["body"]
+    monkeypatch.setattr(calls, "now", lambda: start + calls.timedelta(seconds=45))
+    late = post("/gather", cid, {"CallSid": "CA1", "Digits": "2"})["body"]
+    assert "time_up" in late and "<Gather" not in late
+
+
+@pytest.mark.parametrize("role,key,said", [("helper", "1", "test_round"), ("grap", "2", "test_remind")])
+def test_a_test_call_changes_nothing_real(world, button, role, key, said):
+    button(role=role)
+    cid = calls.dialler(world["invoked"][-1][1])["callId"]
+    assert said in post("/gather", cid, {"CallSid": "CA1", "Digits": key})["body"]
+    assert world["once"] == [] and common.query("rounds", "dateDistrict", f"{common.day()}#central") == []
+
+
+def test_a_missed_test_call_is_not_tried_again(world, button):
+    button()
+    cid = calls.dialler(world["invoked"][-1][1])["callId"]
+    post("/status", cid, {"CallSid": "CA1", "CallStatus": "no-answer"})
+    assert world["once"] == []
