@@ -73,6 +73,13 @@ def check(call_type, script, facts_used, tool_results):
         problems.append("the nearest shelter is not named exactly")
     if call_type == "helper" and names and not any(n in script for n in names):
         problems.append("no shelter is named exactly")
+    free_now = re.search("(?:\u0959|\u0916\u093c?)ाली\\s+हैं?", text)  # ख़ाली हैं, however the dotted letter is typed
+    if call_type in ("bed", "helper") and names and ("गिनती" not in text or free_now):
+        problems.append("free beds must be spoken as a count from a given night, not as certain now")
     if call_type == "grap" and not re.search(r"संभावना|अनुमान|शायद", text):
         problems.append("a forecast must be spoken as likely, not certain")
+    if call_type == "grap" and "पक्का आदेश सी ए क्यू एम ही देता है" not in text:
+        problems.append("who gives the official order is not said")
+    if call_type == "grap" and re.search(r"सामान्य|स्कूल\s+खुल", text):
+        problems.append("nobody can promise that school or traffic will be normal")
     return problems

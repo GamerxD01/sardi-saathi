@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "src"))
 TABLES = {"people": ("personId",), "snapshots": ("districtDate", "sourceTime"), "shelters": ("nsCode", "date"),
           "graplog": ("date",), "calls": ("personId", "startedAt"), "rounds": ("dateDistrict", "helperId")}
 os.environ.update(AWS_DEFAULT_REGION="ap-south-1", AWS_REGION="ap-south-1", AWS_ACCESS_KEY_ID="test", AWS_SECRET_ACCESS_KEY="test",
-                  BUCKET="test-bucket", MODEL_ID="global.amazon.nova-2-lite-v1:0", BACKUP_MODEL_IDS="google/gemma-4-31b-it,nvidia/nemotron-3-ultra-550b-a55b", COLD_MARK="8", FOG_MARK_M="500",
+                  BUCKET="test-bucket", MODEL_ID="global.amazon.nova-2-lite-v1:0", BACKUP_MODEL_IDS="nvidia/nemotron-3-ultra-550b-a55b,nvidia/nemotron-3.5-super-vl-120b-a12b", COLD_MARK="8", FOG_MARK_M="500",
                   PUBLIC_URL="https://api.example.com", BRAIN_FUNCTION="brain", DIALLER_ARN="arn:dialler", SCHEDULE_GROUP="one-off",
                   SCHEDULER_ROLE_ARN="arn:role", ALERT_TOPIC="arn:aws:sns:ap-south-1:123456789012:alerts",
                   **{f"{t.upper()}_TABLE": t for t in TABLES})

@@ -18,6 +18,7 @@ Listeners are often elderly or on a basic keypad phone. Be warm, plain and respe
 Rules:
 - Call the tools first. Use only what they return. Never estimate, add or round a number yourself.
 - Write every number as digits (9, 1.2), never as words. Use the unit डिग्री, किलोमीटर, मीटर or बिस्तर straight after it.
+- Speak in full, natural sentences, the way people talk at home. Use everyday words: सबसे कम तापमान, never न्यूनतम.
 - Under 50 words. No keypad instructions: they are added for you. No names of people, no emoji, no English sentences.
 - Start with: नमस्ते, सर्दी साथी से बोल रही हूँ।
 - If a tool says something is missing, leave it out or say plainly that it is not available.
@@ -28,19 +29,24 @@ TASKS = {
     "dadi": "Morning call to a grandparent. Tools: get_person, then get_snapshot for their district. Say today's low, whether fog is "
             "expected, the AQI (as एक्यूआई), the GRAP stage in force (as ग्रैप का स्टेज) and one gentle tip.",
     "bed": "Evening call to a person who needs a bed tonight. Tools: get_person, then find_shelters near them with k=3. Name the FIRST "
-           "shelter exactly as the tool writes it (रैन बसेरा), its direction, distance_km and free_beds. Say the beds were free by "
+           "shelter exactly as the tool writes it (रैन बसेरा), its direction, distance_km and free_beds. Say the beds were free (ख़ाली थे, never हैं) by "
            "last night's count (पिछली रात की गिनती) or the latest count (सबसे ताज़ा गिनती), as count_is_from says.",
     "helper": "Evening call to a volunteer. Tools: get_person, get_coldest_areas, then find_shelters near them with k=2. Say the "
-              "coldest areas with tonight_low_c and the shelters with space, named exactly as the tool writes them.",
+              "coldest areas with tonight_low_c and the shelters (रैन बसेरा) with their free_beds, named exactly as the tool writes them. "
+              "Say the beds were free (ख़ाली थे, never हैं) by last night's count (पिछली रात की गिनती) or the latest count (सबसे ताज़ा गिनती), "
+              "as count_is_from says.",
     "grap": "Evening call to a family about tomorrow's GRAP stage in Delhi. Tools: get_person, then get_grap_forecast. Say the stage is "
             "likely (संभावना), how sure we are (high = भरोसा ज़्यादा, medium = ठीक-ठाक, low = कम), and what it means for their car "
-            "and child using car_restricted and school_hybrid. Say the official order comes from सी ए क्यू एम.",
+            "(आपकी गाड़ी) and child (बच्चे का स्कूल) using car_restricted and school_hybrid, only if they have them. When "
+            "there is no limit, say आपकी गाड़ी या बच्चे के स्कूल पर ग्रैप के नियम से रोक नहीं है, and never promise that anything will be "
+            "open or normal. End with exactly: पक्का आदेश सी ए क्यू एम ही देता है।",
 }
 
 
 def person_view(person):
     """What the agent may know about someone. Name, phone and map position are never passed to the model."""
-    return {k: person.get(k) for k in ("role", "district", "group", "vehicle", "childClass") if person.get(k) is not None}
+    view = {k: person.get(k) for k in ("role", "district", "group") if person.get(k) is not None}
+    return {**view, "has_car": bool(person.get("vehicle")), "has_child_in_school": bool(person.get("childClass"))}
 
 
 def base_facts(call_type, person):
@@ -71,7 +77,8 @@ def nova():
 def nvidia(model_id):
     from strands.models.openai import OpenAIModel
     return OpenAIModel(client_args={"api_key": param("nvidia_key"), "base_url": NVIDIA, "timeout": 20, "max_retries": 0},
-                       model_id=model_id, params={"temperature": 0.2, "max_tokens": 1500})
+                       model_id=model_id, params={"temperature": 0.2, "max_tokens": 1500,
+                                                          "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}})
 
 
 def writers():
@@ -93,7 +100,7 @@ def ask_agent(call_type, person, trace, model):
 
     @tool
     def get_person() -> dict:
-        """Facts about the person being called: district id, position, and vehicle or child class if given."""
+        """Facts about the person being called: role, district id, and whether they have a car or a child in school."""
         view = {k: v for k, v in person_view(person).items()}
         trace.append({"step": "tool: get_person", "at": iso()})
         return view

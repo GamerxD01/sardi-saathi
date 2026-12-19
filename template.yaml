@@ -32,7 +32,7 @@ Globals:
         BUCKET: !Ref Bucket
         ALERT_TOPIC: !Ref Alerts
         MODEL_ID: global.amazon.nova-2-lite-v1:0
-        BACKUP_MODEL_IDS: google/gemma-4-31b-it,nvidia/nemotron-3-ultra-550b-a55b
+        BACKUP_MODEL_IDS: nvidia/nemotron-3-ultra-550b-a55b,nvidia/nemotron-3.5-super-vl-120b-a12b
         COLD_MARK: !Ref ColdMark
         FOG_MARK_M: !Ref FogMarkM
         SCHEDULE_GROUP: !Ref OneOffs

@@ -39,7 +39,7 @@ def run(monkeypatch, text, used):
     return scripted_bedrock(monkeypatch, [reply(tools, "tool_use"), reply([{"text": answer}], "end_turn")])
 
 
-TEXT = "नमस्ते, सर्दी साथी से बोल रही हूँ। कल दिल्ली में ग्रैप का स्टेज {} रहने की संभावना है। पक्का आदेश सी ए क्यू एम देता है।"
+TEXT = "नमस्ते, सर्दी साथी से बोल रही हूँ। कल दिल्ली में ग्रैप का स्टेज {} रहने की संभावना है। पक्का आदेश सी ए क्यू एम ही देता है।"
 
 
 def test_agent_calls_tools_and_its_script_is_spoken(world, monkeypatch, real_agent):  # noqa: F811
@@ -127,9 +127,10 @@ def test_nvidia_stands_in_when_bedrock_refuses(world, monkeypatch, real_agent, n
     person("bed", group="man")
     replies += [[("get_person", {}), ("find_shelters", {"k": 3})], bed_script()]
     out = brain.handler({"personId": "bed", "callType": "bed"}, None)
-    assert out["guardrail"] == "passed" and out["writer"] == "google/gemma-4-31b-it (NVIDIA)", out["trace"]
+    assert out["guardrail"] == "passed" and out["writer"] == "nvidia/nemotron-3-ultra-550b-a55b (NVIDIA)", out["trace"]
     assert out["trace"][0]["step"] == "writer: Amazon Nova 2 Lite" and out["trace"][0]["result"] == "unavailable"
     sent = " ".join(seen)
+    assert json.loads(seen[0])["chat_template_kwargs"] == {"enable_thinking": False}  # thinking takes longer than a caller should wait
     assert "Asha" not in sent and "99999" not in sent and "77.241" not in sent and "28.645" not in sent
 
 
@@ -138,7 +139,7 @@ def test_second_nvidia_model_is_tried_when_the_first_is_down(world, monkeypatch,
     person("bed", group="man")
     replies += [404, [("find_shelters", {"k": 3})], bed_script()]
     out = brain.handler({"personId": "bed", "callType": "bed"}, None)
-    assert out["guardrail"] == "passed" and out["writer"].startswith("nvidia/nemotron"), out["trace"]
+    assert out["guardrail"] == "passed" and out["writer"].startswith("nvidia/nemotron-3.5-super"), out["trace"]
 
 
 def test_nvidia_is_held_to_the_same_number_check(world, monkeypatch, real_agent, nvidia_server):  # noqa: F811

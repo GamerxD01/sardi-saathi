@@ -156,7 +156,7 @@ def test_bed_calls_wait_for_a_cold_night(world, monkeypatch):
 def test_agent_script_is_used_when_every_number_checks_out(world, monkeypatch):
     person("grap")
     g = facts.grap_forecast()
-    text = f"नमस्ते, सर्दी साथी से बोल रही हूँ। कल दिल्ली में ग्रैप का स्टेज {g['stage']} रहने की संभावना है।"
+    text = f"नमस्ते, सर्दी साथी से बोल रही हूँ। कल दिल्ली में ग्रैप का स्टेज {g['stage']} रहने की संभावना है। पक्का आदेश सी ए क्यू एम ही देता है।"
     monkeypatch.setattr(brain, "ask_agent", lambda *a: ({"script_hi": text, "facts_used": [{"value": g["stage"]}]}, [g]))
     assert brain.handler({"personId": "grap", "callType": "grap"}, None)["guardrail"] == "passed"
     monkeypatch.setattr(brain, "ask_agent", lambda *a: ({"script_hi": text + " एक्यूआई 412 होगा।", "facts_used": [{"value": 412}]}, [g]))

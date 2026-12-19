@@ -66,15 +66,19 @@ def angithi(f):
             "और सोने से पहले उसे कमरे के बाहर रख दीजिए।")
 
 
+def count_from(shelters):
+    """Beds are only ever spoken as a count from a given night, never as certain now."""
+    return "पिछली रात की गिनती में" if all(s.get("count_is_from") == "last night" for s in shelters) else "सबसे ताज़ा गिनती में"
+
+
 def bed(f, index=0):
     options = f["shelters"].get("shelters", [])
     if index >= len(options):
         return "नमस्ते, सर्दी साथी से बोल रही हूँ। माफ़ कीजिए, अभी पास के किसी रैन बसेरे की पक्की जानकारी नहीं है। " + HELPLINE
     o = options[index]
     start = "नमस्ते, सर्दी साथी से बोल रही हूँ। आपके सबसे पास का" if index == 0 else "अगला"
-    count = "पिछली रात की गिनती में" if o.get("count_is_from") == "last night" else "सबसे ताज़ा गिनती में"
     return (f"{start} रैन बसेरा है {o['name']}। यह {o['direction']} की तरफ़ क़रीब {o['distance_km']} किलोमीटर दूर है। "
-            f"{count} वहाँ {o['free_beds']} बिस्तर ख़ाली थे।")
+            f"{count_from([o])} वहाँ {o['free_beds']} बिस्तर ख़ाली थे।")
 
 
 def helper(f):
@@ -83,7 +87,7 @@ def helper(f):
     if areas:
         parts.append("आज रात सबसे ज़्यादा ठंड " + " और ".join(f"{a['name']} में, {a['tonight_low_c']} डिग्री" for a in areas) + " तक रहेगी।")
     if options:
-        parts.append("आपके पास जगह यहाँ है: " + ", ".join(f"{o['name']} में {o['free_beds']} बिस्तर" for o in options[:2]) + "।")
+        parts.append(f"{count_from(options[:2])} आपके पास जगह यहाँ थी: " + ", ".join(f"{o['name']} में {o['free_beds']} बिस्तर" for o in options[:2]) + "।")
     return " ".join(parts)
 
 
