@@ -54,11 +54,17 @@ def link(key):
     return client("s3").generate_presigned_url("get_object", Params={"Bucket": os.environ["BUCKET"], "Key": key}, ExpiresIn=900)
 
 
+def hook_key(call_id):
+    """A secret for one call's webhook addresses. Only Twilio is given them; call ids alone are public on the pipeline page."""
+    return hmac.new(param("twilio_token").encode(), f"webhook:{call_id}".encode(), hashlib.sha256).hexdigest()
+
+
 # ---------- dialler ----------
 def twilio_call(to, call_id):
     sid, token, base = param("twilio_sid"), param("twilio_token"), os.environ["PUBLIC_URL"]
-    basic = [("To", to), ("From", param("twilio_number")), ("Url", f"{base}/twiml?callId={call_id}"),
-             ("StatusCallback", f"{base}/status?callId={call_id}")]
+    asked = f"callId={call_id}&key={hook_key(call_id)}"
+    basic = [("To", to), ("From", param("twilio_number")), ("Url", f"{base}/twiml?{asked}"),
+             ("StatusCallback", f"{base}/status?{asked}")]
     full = [*basic, ("Timeout", "25"), *[("StatusCallbackEvent", e) for e in ("initiated", "ringing", "answered", "completed")]]
     for form in (full, basic):  # a free trial may refuse the optional settings; a refused request rings nobody
         req = urllib.request.Request(f"https://api.twilio.com/2010-04-01/Accounts/{sid}/Calls.json",
@@ -133,8 +139,12 @@ def signed(event, form):
     """Twilio signs the full URL plus the sorted form fields with our auth token."""
     token = param("twilio_token")
     given = {k.lower(): v for k, v in (event.get("headers") or {}).items()}.get("x-twilio-signature", "")
-    if not token or not given:
+    if not token:
         return False
+    if not given:  # a trial account fetches the message unsigned (seen on 19 Dec), so the call's own secret has to be in the address
+        asked = event.get("queryStringParameters") or {}
+        return (hmac.compare_digest(str(asked.get("key", "")).encode(), hook_key(asked.get("callId", "")).encode())
+                and hmac.compare_digest(form.get("AccountSid", "").encode(), param("twilio_sid").encode()))
     raw = event.get("rawQueryString") or ""
     rest = event["rawPath"] + (f"?{raw}" if raw else "") + "".join(k + form[k] for k in sorted(form))
     ok = False
@@ -156,7 +166,7 @@ def play(key):
 
 def ask(call, key, times=1):
     digits = 2 if call["callType"] == "helper_count" else 1
-    return (f'<Gather numDigits="{digits}" action="/gather?callId={call["callId"]}" method="POST" timeout="8">' + play(key) * times
+    return (f'<Gather numDigits="{digits}" action="/gather?callId={call["callId"]}&amp;key={hook_key(call["callId"])}" method="POST" timeout="8">' + play(key) * times
             + "</Gather><Hangup/>")
 
 
@@ -171,7 +181,8 @@ def webhook(fn):
         if not signed(event, form):
             heads = {k.lower(): v for k, v in (event.get("headers") or {}).items()}  # names only: the values hold phone numbers
             event_log("webhook_rejected", path=event.get("rawPath"), signed="x-twilio-signature" in heads,
-                      keyed="x-twilio-webhooks-signature-settings" in heads, fields=sorted(form))
+                      keyed="x-twilio-webhooks-signature-settings" in heads, fields=sorted(form),
+                      asked=sorted(event.get("queryStringParameters") or {}))
             return {"statusCode": 403, "body": "invalid signature"}
         call = find_call((event.get("queryStringParameters") or {}).get("callId", ""))
         if not call or (call.get("twilioSid") and form.get("CallSid") != call["twilioSid"]):

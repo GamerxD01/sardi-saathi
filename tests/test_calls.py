@@ -103,10 +103,28 @@ def test_unsigned_webhooks_are_rejected(world):
 
 
 def test_twilio_may_sign_the_address_with_its_port(world):
-    """The first real call, on 19 Dec, was cut off because only the address without the port was checked."""
     cid = live(world, "dadi")
     assert "<Play>" in post("/twiml", cid, {"CallSid": "CA1", "CallStatus": "in-progress"}, port=":443")["body"]
     assert post("/twiml", cid, {"CallSid": "CA1"}, port=":8443")["statusCode"] == 403
+
+
+def unsigned(path, call_id, key, sid):
+    event = {"rawPath": path, "queryStringParameters": {"callId": call_id, "key": key}, "headers": {},
+             "body": urlencode({"CallSid": "CA1", "AccountSid": sid, "Digits": "1"}), "requestContext": {"domainName": "api.example.com"}}
+    return {"/twiml": calls.twiml, "/gather": calls.gather}[path](event, None)
+
+
+def test_an_unsigned_request_needs_the_secret_of_that_very_call(world):
+    """Twilio's trial fetches the message without a signature."""
+    cid, sid = live(world, "dadi"), common.param("twilio_sid")
+    key = calls.hook_key(cid)
+    body = unsigned("/twiml", cid, key, sid)["body"]
+    assert "<Play>" in body and f"callId={cid}&amp;key={key}" in body
+    for k, s in ((key, "ACother"), ("", sid), (cid, sid), (calls.hook_key("other"), sid)):
+        assert unsigned("/twiml", cid, k, s)["statusCode"] == 403
+    assert "<Play>" in unsigned("/gather", cid, key, sid)["body"]
+    assert post("/twiml", cid, {"CallSid": "CA1"}, token="wrong")["statusCode"] == 403
+    assert key not in json.dumps(calls.find_call(cid))
 
 
 def test_dadi_missed_twice_rings_the_family(world):
