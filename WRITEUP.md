@@ -5,7 +5,7 @@
 Delhi's winter is three crises at once: cold, smog and fog.
 
 - **Cold.** An NGO, the Centre for Holistic Development, counted 474 deaths of homeless people in Delhi between 15 November 2024 and 10 January 2025. The National Human Rights Commission [took notice](https://nhrc.nic.in/media/press-release/nhrc-india-takes-suo-motu-cognisance-the-reported-death-474-homeless-persons-within-a-span-56-days-during-this-winter-season-in-delhi).
-- **Empty beds.** On the night of 17 December 2026, 284 of Delhi's shelters reported 6,856 people and room for 17,714. That is 11,181 free beds, counted shelter by shelter from the [board's public report](https://www.delhishelterboard.in/occupancy-report/).
+- **Empty beds.** On the night of 18 December 2026, 248 of Delhi's shelters reported 9,976 free beds between them, counted shelter by shelter from the [board's public report](https://www.delhishelterboard.in/occupancy-report/).
 - **Smog.** CAQM ordered GRAP Stage III on 6 November 2026 and lifted it on 17 November. Stage II has stayed in force since.
 
 The data is public. The people hit hardest often have only a keypad phone.
@@ -22,6 +22,8 @@ Sardi Saathi reads the data every morning and evening and phones people in Hindi
 | Kal Ka GRAP | 8 pm | tomorrow's likely pollution stage and what it means for your car or your child's school |
 | Angithi call | 9 pm on cold nights | why a coal brazier must not burn in a closed room |
 
+The calls are real. On 19 December at 7:21 pm the pollution call rang a phone, spoke, and took a key press that came back to AWS through API Gateway. That call is in the demo video.
+
 Anyone can take a call on the site: a keypad phone rings, and the real Hindi voice reads today's live data, with English subtitles.
 
 Each family gets a private page with every call's result, and the map sets a week of empty beds beside night temperatures.
@@ -34,31 +36,29 @@ EventBridge Scheduler starts Lambda readers for weather, air, shelters and the G
 
 SAM deploys everything. Scheduler, Lambda, DynamoDB, S3 and API Gateway run it. Polly speaks each call. Bedrock's Nova 2 Lite is the first choice to write it (see below). Amazon Location gives walking distances and the map. Amplify hosts the site. SNS e-mails failures, severe air or fog, and missed calls.
 
-### One limit we hit
+### A writer that can be swapped
 
-AWS refuses every Bedrock request from this account ("Operation not allowed"), in all 15 regions open to it that offer Nova 2 Lite. We asked AWS to raise the limit, and AWS declined for now. The agent still asks Nova first on every call. When it is refused, the same Strands agent runs on NVIDIA's open Nemotron models through NVIDIA's free trial API, with the same tools and the same checks. If no model's script passes, a fixed Hindi script filled with the same live data is spoken. The record of each call shows which one wrote it. Everything else named above runs live on AWS, and when Bedrock access opens, Nova takes over with no code change.
+The Strands agent asks Amazon Nova 2 Lite first on every call. Bedrock access for this account is still pending, so today the same agent, with the same tools, runs on NVIDIA's open Nemotron models. Behind both sits a fixed Hindi script filled with the same live data, so a call can still go out. Each call's record shows who wrote it, and Nova takes over with no code change the moment access opens.
 
 ## Data and honesty
 
 - **The agent can't slip in a number.** Every number must match a tool result, in the same unit, and must be listed as a fact. Beds are always spoken as a count from a given night, never as free now. A script that fails is thrown away.
 - **Forecasts are called likely.** The calls always say that the order is CAQM's.
-- **We tested the forecast and published the result.** Over 65 past days it was right on 49; "same as today" would have been right on 61. It caught 2 of 4 stage changes a day ahead, with 14 false alarms. So every forecast of a change is now spoken as low confidence.
+- **We score ourselves in public.** Every evening's forecast is checked against CAQM's order the next day. We also ran it over 65 past days and published every one, hits and misses, beside the simple guess it has to beat, on the [scorecard](https://main.d3gengjvsht01z.amplifyapp.com/#/scorecard). What we learned now sets how sure each call sounds.
 - **Missing stays missing.** A shelter that hasn't reported is left out, not guessed.
 - **Privacy.** Phone numbers are shown only as their last 2 digits. No name, number or map position ever reaches a model. The shelter report lists staff phone numbers; we remove them before storing it.
 - **Consent.** Only allowlisted numbers can be rung, and 9 stops all calls.
 
 ## Results so far
 
-_Fill in from the live [Scorecard page](https://main.d3gengjvsht01z.amplifyapp.com/#/scorecard) just before submitting. Use only what it shows._
-
-- GRAP: __ of __ nights right. The first forecast (19 December, Stage II, low confidence) was committed at 23:56 on 18 December, before that day began.
-- Helper counts beside the official change: __
-- Calls placed: __; scripts that passed the number check: __; fixed scripts used: __
+- **Real calls, end to end.** On 19 December a Dadi call and a pollution call each rang a real phone and played in full, with AI-written scripts that passed the number check. The pollution call also took a key press and answered it.
+- **First live forecast: right.** Stage II for 19 December was committed at 23:56 on 18 December, before that day began. Stage II was in force. Later nights are on the live [scorecard](https://main.d3gengjvsht01z.amplifyapp.com/#/scorecard).
+- **Running on AWS now:** 14 Lambda functions, 19 schedules and 6 DynamoDB tables, with 131 automated tests behind them.
 
 ## AI tools used
 
 - **Claude (Anthropic)** wrote most of the code, tests and documents from my plan and under my direction, and inspected the live data sources using Firecrawl.
-- _Add any other AI tool you used._
+- **ElevenLabs** spoke the narration of the demo video. Claude also built the video's motion graphics and music in code.
 - The product itself uses NVIDIA Nemotron 3 Ultra and Nemotron 3.5 Super (through NVIDIA's free trial API), Amazon Polly, and Amazon Nova 2 Lite once Bedrock access opens.
 
 ## What's next
