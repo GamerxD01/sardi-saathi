@@ -147,6 +147,9 @@ def station(d):
 
 @guarded("air quality")
 def air(event, context):
+    if event.get("backtest"):  # run once by hand; see backtest.py
+        import backtest
+        return backtest.run(*event["backtest"])
     url = (f"{METEO_AIR}?{points()}&hourly=pm2_5,pm10&timezone=Asia%2FKolkata&past_days=1&forecast_days=3"
            "&domains=cams_global")
     data, at, live = fetch_json(url), now(), 0

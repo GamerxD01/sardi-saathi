@@ -57,6 +57,10 @@ Written by the system at 1:07 am on 19 December 2026, from that night's data:
 
 The chart is the whole problem in one picture: between 12 and 16 December the nights got 3.5°C colder, and the number of empty beds hardly moved.
 
+### Take the call yourself
+
+Open the [site](https://main.d3gengjvsht01z.amplifyapp.com) and press **Hear today's call**. A keypad phone rings; answer it, listen, press a key. It is the real Hindi voice with today's live data for any of Delhi's 11 districts, with English subtitles, and no number needed. Every recording goes through the same agent, checks and voice as a phone call, and is remade after each call run.
+
 The public site has three pages: **Home**, **Register** and **Map**, in Hindi and English. Each family also gets a private page with the result of every call to their grandparent. It shows no name and no number.
 
 ## It checks itself
@@ -72,6 +76,8 @@ number check    412 is not in any tool result  ->  script is thrown away, reason
 ```
 
 **Forecasts are marked in public.** Each evening's GRAP forecast is saved, then scored the next evening against the stage CAQM actually has in force. Misses stay on the [scorecard](https://main.d3gengjvsht01z.amplifyapp.com/#/scorecard).
+
+**And tested on the past.** We ran the same forecast code over 65 past days (15 October to 18 December 2026) against CAQM's orders. It was right on 49 days. Simply saying "same as today" would have been right on 61, because stages rarely change. What ours added was a day's warning of 2 of the 4 real changes, with 14 false alarms. So a forecast of a change is now always spoken as *low confidence*. Every day is in [`backtest.json`](src/data/backtest.json) and on the [scorecard](https://main.d3gengjvsht01z.amplifyapp.com/#/scorecard).
 
 **Help is measured against official counts.** What helpers report sits beside the change in shelter occupancy that the board publishes the next day.
 

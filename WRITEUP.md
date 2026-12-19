@@ -22,6 +22,8 @@ Sardi Saathi reads the data every morning and evening and phones people in Hindi
 | Kal Ka GRAP | 8 pm | tomorrow's likely pollution stage and what it means for your car or your child's school |
 | Angithi call | 9 pm on cold nights | why a coal brazier must not burn in a closed room |
 
+Anyone can take a call on the site: a keypad phone rings, and the real Hindi voice reads today's live data, with English subtitles.
+
 Each family gets a private page with every call's result, and the map sets a week of empty beds beside night temperatures.
 
 ## How it works
@@ -40,6 +42,7 @@ AWS refuses every Bedrock request from this account ("Operation not allowed"), i
 
 - **The agent can't slip in a number.** Every number must match a tool result, in the same unit, and must be listed as a fact. Beds are always spoken as a count from a given night, never as free now. A script that fails is thrown away.
 - **Forecasts are called likely.** The calls always say that the order is CAQM's.
+- **We tested the forecast and published the result.** Over 65 past days it was right on 49; "same as today" would have been right on 61. It caught 2 of 4 stage changes a day ahead, with 14 false alarms. So every forecast of a change is now spoken as low confidence.
 - **Missing stays missing.** A shelter that hasn't reported is left out, not guessed.
 - **Privacy.** Phone numbers are shown only as their last 2 digits. No name, number or map position ever reaches a model. The shelter report lists staff phone numbers; we remove them before storing it.
 - **Consent.** Only allowlisted numbers can be rung, and 9 stops all calls.

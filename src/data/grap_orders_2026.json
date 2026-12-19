@@ -1,0 +1,12 @@
+{
+ "source": "CAQM, GRAP Orders list",
+ "sourceUrl": "https://caqm.nic.in/landingpage/pages/grap/grap-orders",
+ "readOn": "2026-12-19",
+ "orders": [
+  {"date": "2026-05-29", "stage": 0, "title": "Revocation of actions under Stage-I"},
+  {"date": "2026-10-21", "stage": 1, "title": "Implementation of actions under Stage-I"},
+  {"date": "2026-11-02", "stage": 2, "title": "Implementation of actions under Stage-II"},
+  {"date": "2026-11-06", "stage": 3, "title": "Invocation of actions under Stage-III"},
+  {"date": "2026-11-17", "stage": 2, "title": "Revocation of actions under Stage III"}
+ ]
+}

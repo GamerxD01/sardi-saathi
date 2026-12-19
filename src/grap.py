@@ -56,8 +56,10 @@ def build(rows, in_force, date):
     model_now = mean_aqi(aqi.aqi(c.get("past24Pm25"), c.get("past24Pm10")) for _, c, _ in rows)
     live_now = mean_aqi(s["aqi"] for _, _, s in rows if s)
     stage, held = likely_stage(value, in_force, f25 is not None)
+    changes = in_force is not None and stage != in_force
     return {"forecastStage": stage, "bandStage": aqi.stage(value), "forecastAqi": value,
-            "confidence": confidence(value, model_now if model_now is not None else value, live_now, held, f25 is not None),
+            # Over 65 past days (data/backtest.json) only 2 of 16 forecasts of a change came true, so a change is never spoken as more than low.
+            "confidence": "low" if changes else confidence(value, model_now if model_now is not None else value, live_now, held, f25 is not None),
             "byDistrict": {d: {"aqi": v, "bandStage": aqi.stage(v)} for d, v in per.items()},
             "inputs": {"stageInForce": in_force, "heldInForce": held, "factorPm25": f25, "factorPm10": f10,
                        "liveAqi": live_now, "modelAqiSameDay": model_now, "districts": len(rows)}}

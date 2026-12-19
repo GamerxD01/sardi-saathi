@@ -26,6 +26,8 @@ Everything here was checked against the live source on 18 December 2026.
 | Gemma 4 31B as the stand-in | NVIDIA retired its free endpoint on 24 November 2026 (it answers "410 Gone"). Qwen4 35B ran out of tokens; MiniMax M3.1 Flash and GLM 5.3 Flash timed out | Nemotron 3 Ultra and 3.5 Super, with "thinking" switched off so a script takes about 5 to 18 seconds |
 | A number check is enough | In testing, models said beds "are" free from last night's count, and that school "will be normal" | The check rejects both |
 | Walking distance from Amazon Location | It returns no distance unless the summary is asked for, so distances before 11:08 on 19 December were straight lines | Summary requested, with a test |
+| Judges can hear a call | Only allowlisted numbers can be rung | Each call run also records the same call for all 11 districts; the home page plays it on a keypad phone. Ring, key and hang-up sounds are made in the browser |
+| The forecast's own confidence can be trusted | Over 65 past days, "high" was right 1 time in 9, because it meant "far from a band edge", not "likely to happen" | A forecast of a change is always low confidence. The rule that picks the stage was not retuned on those days |
 
 **Number words.** The guardrail rejects numbers written as Hindi words, except एक and दो on their own, which are also everyday words ("a", "give"). With a unit after them they are rejected too.
 
