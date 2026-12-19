@@ -1,6 +1,7 @@
 <p align="center"><img src="docs/banner.svg" alt="Sardi Saathi: on a cold night, a phone call that knows the way. A keypad phone rings and shows the five daily calls in Hindi." width="100%"></p>
 
 <p align="center">
+<a href="https://youtu.be/rBg_fnNn2HI"><b>Demo video</b></a> &nbsp;·&nbsp;
 <a href="https://main.d3gengjvsht01z.amplifyapp.com"><b>Live site</b></a> &nbsp;·&nbsp;
 <a href="https://main.d3gengjvsht01z.amplifyapp.com/#/map"><b>Tonight's map</b></a> &nbsp;·&nbsp;
 <a href="WRITEUP.md"><b>Writeup</b></a>
@@ -14,7 +15,7 @@
 <p align="center">
 <img alt="Built on AWS SAM" src="https://img.shields.io/badge/AWS-SAM%20%C2%B7%20Lambda%20%C2%B7%20Bedrock%20%C2%B7%20Polly-ffb81c?style=flat-square&labelColor=10233a">
 <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-0a5a86?style=flat-square&labelColor=10233a">
-<img alt="100 tests passing" src="https://img.shields.io/badge/tests-100%20passing-0b6e5f?style=flat-square&labelColor=10233a">
+<img alt="131 tests passing" src="https://img.shields.io/badge/tests-131%20passing-0b6e5f?style=flat-square&labelColor=10233a">
 <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-465568?style=flat-square&labelColor=10233a">
 </p>
 
@@ -23,6 +24,12 @@
 On 17 December 2026, 284 of Delhi's night shelters reported room for 17,714 people. 6,856 came. The [figures are public](https://www.delhishelterboard.in/occupancy-report/), on a web page. Someone sleeping outside with a keypad phone will never see them.
 
 **Sardi Saathi (सर्दी साथी, "winter companion") reads Delhi's live winter data morning and evening, and phones the people it matters to, in Hindi.** There is nothing to install and nothing to read.
+
+## Watch the demo (2:43)
+
+<p align="center"><a href="https://youtu.be/rBg_fnNn2HI"><img src="docs/screens/demo-video.jpg" alt="Watch the demo video: 9,976 empty beds. Now the phone rings." width="720"></a></p>
+
+It includes a real call to a real phone, from 19 December 2026.
 
 ## What a call sounds like
 

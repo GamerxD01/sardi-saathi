@@ -1,5 +1,7 @@
 # Sardi Saathi: a winter phone call for people without a smartphone
 
+[Demo video](https://youtu.be/rBg_fnNn2HI) · [Live site](https://main.d3gengjvsht01z.amplifyapp.com) · [Code](https://github.com/GamerxD01/sardi-saathi)
+
 ## The problem
 
 Delhi's winter is three crises at once: cold, smog and fog.
