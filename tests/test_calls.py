@@ -59,8 +59,8 @@ def person(role, **kw):
                           "active": True, "familyPhone": FAMILY, **kw})
 
 
-def post(path, call_id, form, token=TOKEN):
-    url = f"https://api.example.com{path}?callId={call_id}"
+def post(path, call_id, form, token=TOKEN, port=""):
+    url = f"https://api.example.com{port}{path}?callId={call_id}"
     sig = base64.b64encode(hmac.new(token.encode(), (url + "".join(k + form[k] for k in sorted(form))).encode(), hashlib.sha1).digest()).decode()
     event = {"rawPath": path, "rawQueryString": f"callId={call_id}", "queryStringParameters": {"callId": call_id}, "body": urlencode(form),
              "headers": {"x-twilio-signature": sig}, "requestContext": {"domainName": "api.example.com"}}
@@ -100,6 +100,13 @@ def test_unsigned_webhooks_are_rejected(world):
     cid = live(world, "dadi")
     for path in ("/twiml", "/gather", "/status"):
         assert post(path, cid, {"CallSid": "CA1"}, token="wrong")["statusCode"] == 403
+
+
+def test_twilio_may_sign_the_address_with_its_port(world):
+    """The first real call, on 19 Dec, was cut off because only the address without the port was checked."""
+    cid = live(world, "dadi")
+    assert "<Play>" in post("/twiml", cid, {"CallSid": "CA1", "CallStatus": "in-progress"}, port=":443")["body"]
+    assert post("/twiml", cid, {"CallSid": "CA1"}, port=":8443")["statusCode"] == 403
 
 
 def test_dadi_missed_twice_rings_the_family(world):

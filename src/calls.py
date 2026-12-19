@@ -136,10 +136,13 @@ def signed(event, form):
     if not token or not given:
         return False
     raw = event.get("rawQueryString") or ""
-    url = f"https://{event['requestContext']['domainName']}{event['rawPath']}" + (f"?{raw}" if raw else "")
-    text = url + "".join(k + form[k] for k in sorted(form))
-    good = base64.b64encode(hmac.new(token.encode(), text.encode(), hashlib.sha1).digest()).decode()
-    return hmac.compare_digest(good, given)
+    rest = event["rawPath"] + (f"?{raw}" if raw else "") + "".join(k + form[k] for k in sorted(form))
+    ok = False
+    for port in ("", ":443"):  # Twilio signs some requests with the port and some without; its own library checks both
+        text = f"https://{event['requestContext']['domainName']}{port}{rest}"
+        good = base64.b64encode(hmac.new(token.encode(), text.encode(), hashlib.sha1).digest()).decode()
+        ok |= hmac.compare_digest(good.encode(), given.encode())
+    return ok
 
 
 def xml(*parts):
@@ -166,7 +169,9 @@ def webhook(fn):
     def run(event, context):
         form = form_of(event)
         if not signed(event, form):
-            event_log("webhook_rejected", path=event.get("rawPath"))
+            heads = {k.lower(): v for k, v in (event.get("headers") or {}).items()}  # names only: the values hold phone numbers
+            event_log("webhook_rejected", path=event.get("rawPath"), signed="x-twilio-signature" in heads,
+                      keyed="x-twilio-webhooks-signature-settings" in heads, fields=sorted(form))
             return {"statusCode": 403, "body": "invalid signature"}
         call = find_call((event.get("queryStringParameters") or {}).get("callId", ""))
         if not call or (call.get("twilioSid") and form.get("CallSid") != call["twilioSid"]):
