@@ -38,7 +38,7 @@ SAM deploys everything. Scheduler, Lambda, DynamoDB, S3 and API Gateway run it. 
 
 ### A writer that can be swapped
 
-The Strands agent asks Amazon Nova 2 Lite first on every call. Bedrock access for this account is still pending, so today the same agent, with the same tools, runs on NVIDIA's open Nemotron models. Behind both sits a fixed Hindi script filled with the same live data, so a call can still go out. Each call's record shows who wrote it, and Nova takes over with no code change the moment access opens.
+The Strands agent asks Amazon Nova 2 Lite first on every call. Bedrock isn't open to this AWS account yet (we asked, and AWS declined for now), so today the same agent, with the same tools, runs on NVIDIA's open Nemotron models. Behind both sits a fixed Hindi script filled with the same live data, so a call can still go out. Each call's record shows who wrote it, and Nova takes over with no code change the moment access opens.
 
 ## Data and honesty
 
