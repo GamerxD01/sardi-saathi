@@ -47,7 +47,7 @@ The Strands agent asks Amazon Nova 2 Lite first on every call. Bedrock access fo
 - **We score ourselves in public.** Every evening's forecast is checked against CAQM's order the next day. We also ran it over 65 past days and published every one, hits and misses, beside the simple guess it has to beat, on the [scorecard](https://main.d3gengjvsht01z.amplifyapp.com/#/scorecard). What we learned now sets how sure each call sounds.
 - **Missing stays missing.** A shelter that hasn't reported is left out, not guessed.
 - **Privacy.** Phone numbers are shown only as their last 2 digits. No name, number or map position ever reaches a model. The shelter report lists staff phone numbers; we remove them before storing it.
-- **Consent.** Only allowlisted numbers can be rung, and 9 stops all calls.
+- **Consent.** Only allowlisted numbers can be rung, and 9 stops all calls. The daily schedule prepares every script and recording, and rings phones only when live calling is switched on.
 
 ## Results so far
 
