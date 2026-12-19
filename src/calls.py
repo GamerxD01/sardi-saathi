@@ -166,7 +166,7 @@ def play(key):
 
 def ask(call, key, times=1):
     digits = 2 if call["callType"] == "helper_count" else 1
-    return (f'<Gather numDigits="{digits}" action="/gather?callId={call["callId"]}&amp;key={hook_key(call["callId"])}" method="POST" timeout="8">' + play(key) * times
+    return (f'<Gather numDigits="{digits}" action="{call["base"]}/gather?callId={call["callId"]}&amp;key={hook_key(call["callId"])}" method="POST" timeout="8">' + play(key) * times
             + "</Gather><Hangup/>")
 
 
@@ -187,7 +187,8 @@ def webhook(fn):
         call = find_call((event.get("queryStringParameters") or {}).get("callId", ""))
         if not call or (call.get("twilioSid") and form.get("CallSid") != call["twilioSid"]):
             return {"statusCode": 404, "body": "unknown call"}
-        return fn(call, form)
+        # A trial account reads our TwiML through Twilio's own proxy, where a relative address leads nowhere.
+        return fn({**call, "base": f"https://{event['requestContext']['domainName']}"}, form)
     return run
 
 

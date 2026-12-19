@@ -119,7 +119,7 @@ def test_an_unsigned_request_needs_the_secret_of_that_very_call(world):
     cid, sid = live(world, "dadi"), common.param("twilio_sid")
     key = calls.hook_key(cid)
     body = unsigned("/twiml", cid, key, sid)["body"]
-    assert "<Play>" in body and f"callId={cid}&amp;key={key}" in body
+    assert "<Play>" in body and f'action="https://api.example.com/gather?callId={cid}&amp;key={key}"' in body
     for k, s in ((key, "ACother"), ("", sid), (cid, sid), (calls.hook_key("other"), sid)):
         assert unsigned("/twiml", cid, k, s)["statusCode"] == 403
     assert "<Play>" in unsigned("/gather", cid, key, sid)["body"]
