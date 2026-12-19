@@ -6,16 +6,16 @@ Record at 1080p. Crop or blur every phone number. The Scorecard and Pipeline pag
 |---|---|---|
 | 0:00 | Home page, the empty-beds figure | "Last night, Delhi's shelters reported [11,181] empty beds. Most people who needed one had no way to know." |
 | 0:12 | Keypad phone on a table | "The data is public. The people who need it often have a phone like this." |
-| 0:20 | `docs/architecture.png` | "Sardi Saathi reads Delhi's winter data morning and evening, writes a short Hindi script, checks it, and phones people. All of it runs on AWS." |
+| 0:20 | `docs/architecture.png` | "Sardi Saathi reads Delhi's winter data morning and evening, writes a short Hindi script, checks it, and phones people, on AWS." |
 | 0:40 | Dadi call rings. Let it play. Press 1 | Subtitles only |
 | 1:05 | Bed call. Press 2 for the next shelter. Cut to the map | "The nearest shelter with space, matched to who the bed is for." |
 | 1:35 | Helper call. Press 1. Map shows a helper in that district | "Volunteers hear where it is coldest. In the morning we ask how many people they helped, and put it next to the official count." |
 | 1:55 | GRAP call, then the Scorecard | "We say what tomorrow will probably bring, and then we show whether we were right. [x of y] nights so far." |
 | 2:15 | Pipeline page for the call just made | "Every step is recorded. The agent asked these tools, and this check compared every number it wrote with the data." |
-| 2:30 | Console: Scheduler, Brain logs (`agent_tool`, `guardrail`), DynamoDB Calls, S3 audio | "EventBridge Scheduler, Lambda, Bedrock with Nova 2 Lite and Strands, DynamoDB, Polly audio in S3, API Gateway, Amazon Location, Amplify." |
+| 2:30 | Console: Scheduler, Brain logs (`agent_tool`, `guardrail`), DynamoDB Calls, S3 audio | "EventBridge Scheduler, Lambda with a Strands agent, DynamoDB, Polly audio in S3, API Gateway, Amazon Location, Amplify." |
 | 2:50 | Name, repo and site links | "Next: more cities, and frost calls for farmers." |
 
-**If Bedrock is still blocked on the day**, don't say the agent wrote the call. At 2:15 say: "Our AWS account can't use Bedrock yet, so this call fell back to a fixed script with live data. The record shows exactly that."
+**Say who wrote the script.** The Pipeline page names the writer of each call. If it is Nemotron, say at 2:15: "Our AWS account can't use Bedrock yet, so NVIDIA's open Nemotron model wrote this one. The same check compared every number with the data." If it says fixed script, say that instead.
 
 ## English subtitles
 

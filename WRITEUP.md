@@ -26,22 +26,22 @@ Each family gets a private page with every call's result, and the map sets a wee
 
 ## How it works
 
-EventBridge Scheduler starts Lambda readers for weather, air, shelters and the GRAP stage. At call time a Strands agent on Amazon Nova 2 Lite calls tools over that stored data and writes a short Hindi script. Code checks every number in it. Polly speaks it, S3 holds the MP3 and Twilio rings the phone. Each key press comes back through API Gateway. Every step is stored with its time, and a [page for judges](https://main.d3gengjvsht01z.amplifyapp.com/#/pipeline) plays it back.
+EventBridge Scheduler starts Lambda readers for weather, air, shelters and the GRAP stage. At call time a Strands agent calls tools over that stored data and writes a short Hindi script. Code checks every number in it. Polly speaks it, S3 holds the MP3 and Twilio rings the phone. Each key press comes back through API Gateway. Every step is stored with its time, and a [page for judges](https://main.d3gengjvsht01z.amplifyapp.com/#/pipeline) plays it back.
 
 ## Where AWS fits
 
-SAM deploys everything. Scheduler, Lambda, DynamoDB, S3 and API Gateway run it. Bedrock and Polly write and speak each call. Amazon Location gives walking distances and the map. Amplify hosts the site. SNS e-mails failures, severe air or fog, and missed calls.
+SAM deploys everything. Scheduler, Lambda, DynamoDB, S3 and API Gateway run it. Polly speaks each call. Bedrock's Nova 2 Lite is the first choice to write it (see below). Amazon Location gives walking distances and the map. Amplify hosts the site. SNS e-mails failures, severe air or fog, and missed calls.
 
 ### One limit we hit
 
-The Nova 2 Lite agent is built, deployed and tested with stand-in model replies, but it has not yet written a live call. AWS refuses every Bedrock request from this account ("Operation not allowed"), in all 15 regions open to it that offer the model. We asked AWS to raise the limit, and AWS declined for now. We planned for a model failure from the start, so nothing stops: each call falls back to a fixed Hindi script filled with the same live data, and its record shows why. Everything else named above runs live on AWS. When access opens, the agent takes over with no code change.
+AWS refuses every Bedrock request from this account ("Operation not allowed"), in all 15 regions open to it that offer Nova 2 Lite. We asked AWS to raise the limit, and AWS declined for now. The agent still asks Nova first on every call. When it is refused, the same Strands agent runs on NVIDIA's open Nemotron models through NVIDIA's free trial API, with the same tools and the same checks. If no model's script passes, a fixed Hindi script filled with the same live data is spoken. The record of each call shows which one wrote it. Everything else named above runs live on AWS, and when Bedrock access opens, Nova takes over with no code change.
 
 ## Data and honesty
 
-- **The agent can't slip in a number.** Every number must match a tool result, in the same unit, and must be listed as a fact. Otherwise a fixed script is spoken.
+- **The agent can't slip in a number.** Every number must match a tool result, in the same unit, and must be listed as a fact. Beds are always spoken as a count from a given night, never as free now. A script that fails is thrown away.
 - **Forecasts are called likely.** The calls always say that the order is CAQM's.
 - **Missing stays missing.** A shelter that hasn't reported is left out, not guessed.
-- **Privacy.** Phone numbers are shown only as their last 2 digits and never reach the model. The shelter report lists staff phone numbers; we remove them before storing it.
+- **Privacy.** Phone numbers are shown only as their last 2 digits. No name, number or map position ever reaches a model. The shelter report lists staff phone numbers; we remove them before storing it.
 - **Consent.** Only allowlisted numbers can be rung, and 9 stops all calls.
 
 ## Results so far
@@ -56,7 +56,7 @@ _Fill in from the live [Scorecard page](https://main.d3gengjvsht01z.amplifyapp.c
 
 - **Claude (Anthropic)** wrote most of the code, tests and documents from my plan and under my direction, and inspected the live data sources using Firecrawl.
 - _Add any other AI tool you used._
-- The product itself uses Amazon Nova 2 Lite and Amazon Polly.
+- The product itself uses NVIDIA Nemotron 3 Ultra and Nemotron 3.5 Super (through NVIDIA's free trial API), Amazon Polly, and Amazon Nova 2 Lite once Bedrock access opens.
 
 ## What's next
 

@@ -22,6 +22,10 @@ Everything here was checked against the live source on 18 December 2026.
 | Chart of empty beds against cold | Different shelters report on different nights, so plain totals can't be compared | Only shelters that reported every night are counted |
 | CPCB readings through data.gov.in | OpenAQ gives the same monitors with hourly history, which a 24-hour AQI needs | OpenAQ first, WAQI as the fallback |
 | Anyone can be offered the nearest shelter | Some are for women, families, children or treatment | Matched to who the bed is for |
+| Nova 2 Lite writes every call | AWS refuses Bedrock for this account, and declined our request | Nova is still asked first; then NVIDIA-hosted Nemotron 3 Ultra and 3.5 Super, under the same check; then the fixed script |
+| Gemma 4 31B as the stand-in | NVIDIA retired its free endpoint on 24 November 2026 (it answers "410 Gone"). Qwen4 35B ran out of tokens; MiniMax M3.1 Flash and GLM 5.3 Flash timed out | Nemotron 3 Ultra and 3.5 Super, with "thinking" switched off so a script takes about 5 to 18 seconds |
+| A number check is enough | In testing, models said beds "are" free from last night's count, and that school "will be normal" | The check rejects both |
+| Walking distance from Amazon Location | It returns no distance unless the summary is asked for, so distances before 11:08 on 19 December were straight lines | Summary requested, with a test |
 
 **Number words.** The guardrail rejects numbers written as Hindi words, except एक and दो on their own, which are also everyday words ("a", "give"). With a unit after them they are rejected too.
 
@@ -36,4 +40,4 @@ Confirmed after deploying on 19 December 2026: PIB, the shelter board and Open-M
 ## Not yet confirmed on live systems
 
 - WAQI responses: written from its documentation. OpenAQ is confirmed: 11 of 11 districts on 19 December 2026.
-- Nova's Hindi and Polly's reading of English shelter names. Listen to all four dry-run MP3s before filming.
+- Nova's Hindi, and Polly's reading of English shelter names. Listen to all four dry-run MP3s before filming.

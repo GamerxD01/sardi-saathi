@@ -61,14 +61,14 @@ The public site has three pages: **Home**, **Register** and **Map**, in Hindi an
 
 ## It checks itself
 
-**No made-up number gets spoken.** Every number in the AI's script must match something a tool returned, in the same unit. If one doesn't, the script is thrown away and a fixed Hindi one is used.
+**No made-up number gets spoken.** Every number in the AI's script must match something a tool returned, in the same unit. If one doesn't, the script is thrown away and the next model tries; if none passes, a fixed Hindi script is used. The check also rejects beds spoken of as free *now* (we only know the last count), forecasts spoken as certain, and any promise that school will run as normal.
 
 For example, from the test suite:
 
 ```text
 agent writes   "... एक्यूआई 412 होगा"        (the AQI will be 412)
 tools returned  stage 2, AQI 316
-number check    412 is not in any tool result  ->  fixed script is spoken, reason is logged
+number check    412 is not in any tool result  ->  script is thrown away, reason is logged
 ```
 
 **Forecasts are marked in public.** Each evening's GRAP forecast is saved, then scored the next evening against the stage CAQM actually has in force. Misses stay on the [scorecard](https://main.d3gengjvsht01z.amplifyapp.com/#/scorecard).
@@ -77,7 +77,7 @@ number check    412 is not in any tool result  ->  fixed script is spoken, reaso
 
 ## How it works
 
-![Architecture: public sources are read by Lambda into DynamoDB and S3, a Bedrock agent writes a script, a number check passes it, and the dialler rings a keypad phone](docs/architecture.png)
+![Architecture: public sources are read by Lambda into DynamoDB and S3, an AI agent writes a script, a number check passes it, and the dialler rings a keypad phone](docs/architecture.png)
 
 <details>
 <summary><b>The same thing as a flowchart</b></summary>
@@ -87,7 +87,7 @@ flowchart LR
   S[Open-Meteo, OpenAQ, shelter board, CAQM via PIB] --> R[Lambda readers]
   E[EventBridge Scheduler] --> R & D[Dispatcher]
   R --> DB[(DynamoDB, S3)]
-  D --> C[Dialler] --> B[Nova 2 Lite with Strands] --> G{Number check}
+  D --> C[Dialler] --> B[Strands agent: Nova 2 Lite, or Nemotron] --> G{Number check}
   DB --> B
   G -->|pass, or fixed script| P[Polly] --> T[Twilio] --> K((Keypad phone))
   K -->|key press| A[API Gateway] --> DB --> W[Amplify site]
@@ -101,7 +101,7 @@ flowchart LR
 | AWS SAM (open source) | defines and deploys the stack from `template.yaml` |
 | EventBridge Scheduler | data reads, the call runs, and one-off retries and reminders, in Indian time |
 | Lambda (Python 3.12) | readers, forecast, agent, dialler, Twilio webhooks, site API |
-| Bedrock: Amazon Nova 2 Lite, with Strands Agents | calls the tools and writes each Hindi script; second reader on official GRAP titles |
+| Bedrock: Amazon Nova 2 Lite, with Strands Agents | first choice for calling the tools and writing each Hindi script; second reader on official GRAP titles |
 | Polly (Kajal, neural, hi-IN) | the voice |
 | DynamoDB | people, snapshots, shelters, GRAP log, calls with full traces, rounds |
 | S3 | MP3s (deleted after 2 days), raw shelter report (staff contacts removed), compact shelter file |
@@ -114,7 +114,9 @@ flowchart LR
 ### What runs today, and one AWS account limit (19 December 2026)
 
 - **Live:** data readers, forecast, voice, schedules, site, and dry runs of every call type.
-- **Blocked by our AWS account:** the Nova 2 Lite agent is built and tested, but AWS currently refuses every Bedrock request from this account ("Operation not allowed"). It is not a region or model problem: all 15 regions open to this account that offer the model gave the same answer, and so did AWS's own starter example with another model. We asked AWS to raise the limit, and AWS declined for now. So calls use the fixed Hindi scripts, filled with live data. The [call record page](https://main.d3gengjvsht01z.amplifyapp.com/#/pipeline) shows this on each call.
+- **Bedrock is refused by our AWS account.** The agent tries Amazon Nova 2 Lite first on every call, but AWS currently answers "Operation not allowed". It is not a region or model problem: all 15 regions open to this account that offer the model gave the same answer, and so did AWS's own starter example with another model. We asked AWS to raise the limit, and AWS declined for now.
+- **So today NVIDIA's open Nemotron models write the scripts.** The same Strands agent, with the same tools and the same checks, runs on [Nemotron 3 Ultra](https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b), then [Nemotron 3.5 Super](https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b), on NVIDIA's free trial API. That API is for evaluation and records what it is sent, so the models never get a name, phone number or map position.
+- **If no model passes the check,** the call uses a fixed Hindi script filled with the same live data. The [call record page](https://main.d3gengjvsht01z.amplifyapp.com/#/pipeline) shows which one wrote each call.
 
 ## Built for Winter Hacks
 
